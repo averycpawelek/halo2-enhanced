@@ -127,6 +127,7 @@
 #include "view_projection_and_weather.h"
 #include "object_velocity_change.h"
 #include "port_differences.h"
+#include "cheats.h"
 
 // Variants of a requested animation, overlay channels, blends of an impulse, lookup flags and the event of a blow.
 enum
@@ -817,7 +818,7 @@ void __stdcall unit_action_create_held_grenade(long unit_index)
 		{
 			if (unit->grenade_counts[unit->current_grenade_index] > 0)
 			{
-				unit->grenade_counts[unit->current_grenade_index]--;
+				PORT_IF(!cheat_is_active(_cheat_unlimited_ammunition)) unit->grenade_counts[unit->current_grenade_index]--;
 				simulation_object_mark_changed(unit_index, k_unit_update_grenades);
 			}
 			else

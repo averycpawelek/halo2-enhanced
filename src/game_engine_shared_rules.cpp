@@ -34,6 +34,8 @@
 #include "camera_storage.h"
 #include "game_state_memory.h"
 #include "globals.h"
+#include "cheats.h"
+#include "port_differences.h"
 #include "game_engine_interface.h"
 #include "game_engine_shared_rules.h"
 #include "game_engine_globals_update.h"
@@ -1239,6 +1241,7 @@ bool game_engine_carrier_can_use_vehicles(void)
 bool game_engine_player_has_infinite_ammunition(long player_index)
 {
 	bool result = false;
+	PORT_ONLY(if (cheat_is_active(_cheat_unlimited_ammunition)) return true;)
 
 	if (game_engine_is_active() && g_current_game->engine_index == _match_engine_juggernaut && juggernaut_is((short)player_index) && (g_current_game->engine_flags & k_juggernaut_infinite_ammunition))
 	{

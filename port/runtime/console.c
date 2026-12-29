@@ -150,6 +150,48 @@ long PORT_HOST_CALL port_split_screen_full_detail(void)
 	return port_setting_on("HALO2_PORT_SPLIT_SCREEN_DETAIL");
 }
 
+/* whether the campaign's list shows every level (include/open_levels.h): yes, unless $HALO2_PORT_ALL_LEVELS is 0 */
+long PORT_HOST_CALL port_all_levels_open(void)
+{
+	return !port_setting_off("HALO2_PORT_ALL_LEVELS");
+}
+
+/* the campaign's cheats (include/cheats.h): whether the pause menu offers them, whether one is on, and its switch.
+   All are off when the program starts, and nothing keeps them */
+#define PORT_CHEAT_COUNT 3
+#define PORT_CONTROLLER_COUNT 4
+static long port_cheats[PORT_CHEAT_COUNT];
+
+long PORT_HOST_CALL port_cheats_offered(void)
+{
+	return port_setting_on("HALO2_PORT_CHEATS");
+}
+
+long PORT_HOST_CALL port_cheat_on(long cheat)
+{
+	return cheat >= 0 && cheat < PORT_CHEAT_COUNT && port_cheats[cheat];
+}
+
+void PORT_HOST_CALL port_cheat_switch(long cheat)
+{
+	if (cheat >= 0 && cheat < PORT_CHEAT_COUNT)
+		port_cheats[cheat] = !port_cheats[cheat];
+}
+
+/* the weapon each controller's player chose: the tag's number and one more, so that zero is none */
+static long port_cheat_weapons[PORT_CONTROLLER_COUNT];
+
+long PORT_HOST_CALL port_cheat_weapon(long controller)
+{
+	return controller >= 0 && controller < PORT_CONTROLLER_COUNT ? port_cheat_weapons[controller] - 1 : -1;
+}
+
+void PORT_HOST_CALL port_cheat_weapon_choose(long controller, long tag)
+{
+	if (controller >= 0 && controller < PORT_CONTROLLER_COUNT)
+		port_cheat_weapons[controller] = tag + 1;
+}
+
 /* a line of the log for what the game has to say, once for each text (include/game_notes.h).
    A text is known by its place, and past so many of them nothing more is said */
 void PORT_HOST_CALL port_game_note(const char *text)

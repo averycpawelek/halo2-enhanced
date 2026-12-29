@@ -209,9 +209,11 @@ static inline float port_rounded(float x)
 #define PORT_MOUSE_LOOK
 /* the waits of include/map_copy_signal.h (port/runtime/clock_threads.c) */
 #define PORT_MAP_COPY_SIGNAL
-/* and what include/campaign_players.h, split_screen_detail.h and game_notes.h do (port/runtime/console.c) */
+/* and what include/campaign_players.h, split_screen_detail.h, open_levels.h, cheats.h and game_notes.h do (port/runtime/console.c) */
 #define PORT_CAMPAIGN_PLAYERS
 #define PORT_SPLIT_SCREEN_DETAIL
+#define PORT_OPEN_LEVELS
+#define PORT_CHEATS
 #define PORT_GAME_NOTES
 
 #endif /* PORT_MSVC_H */

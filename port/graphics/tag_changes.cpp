@@ -15,6 +15,10 @@
 #include "files.h"
 #include "async.h"
 #include "async_file_tasks.h"
+#include "level_weapons.h"
+#include "cheats.h"
+#include "weapon_definition.h"
+#include "render_model_tag.h"
 
 /* The host's text does not reach the game, so it has numbers only */
 extern "C" int __cdecl port_muzzle_light_wanted(void);
@@ -96,13 +100,114 @@ s_tag_instance g_longer_tags[k_most_tags];
 byte g_bolt_light_tags[k_bolt_lights][k_light_tag_size];
 byte g_bolt_attachments[k_bolt_lights][k_most_bolt_attachments * k_attachment_size];
 
+/* A gravity hammer for the player. The map's own is a weapon of the Brutes: the player's body has no animations for its
+   class, and it has none for the hands. This copy has the hammer's model, and the sword's animations and way of striking.
+   Its tags stand after the bolts' lights whether it is wanted or not, for a checkpoint may name them. */
+enum { k_hammer_model, k_hammer_weapon, k_hammer_tags, k_weapon_tag_size = 0x334, k_render_model_tag_size = 0x84,
+	k_render_model_nodes = 0x48, k_player_characters = 2 };
+long g_hammer_tag = NONE;
+long g_hammer_blast_effect = NONE;
+long g_hammer_blast_damage = NONE;
+byte g_hammer_weapon[k_weapon_tag_size];
+byte g_hammer_model[k_render_model_tag_size];
+s_render_model_node g_hammer_nodes[2];
+s_weapon_player_animation g_hammer_animations[k_player_characters];
+/* how the hammer lies in the hand that holds the sword: smaller, its shaft (the third row) near the way of the blades and
+   raised a little to leave the aim free, and gripped below the middle. A scale, three axes and a place */
+static real const g_hammer_grip[] = { 0.7f, 0.423f, 0.0f, -0.906f, 0.0f, 1.0f, 0.0f, 0.906f, 0.0f, 0.423f, -0.154f, 0.0f, -0.072f };
+CHECK_SIZE(g_hammer_grip, sizeof(transform4x3f));
+
+/* the tag of this group whose name is NAME, NONE without it */
+long tag_named(char const *names, dword size, dword group, char const *wanted)
+{
+	char const *name = names;
+	for (long i = 0; i < cache_file_globals.tags->instance_count && name < names + size; i++, name += strlen(name) + 1)
+		if (g_tag_instances[i].group_tag == group && !strcmp(name, wanted))
+			return i;
+	return NONE;
+}
+
+void hammer_apply(long count)
+{
+	g_hammer_tag = g_hammer_blast_effect = g_hammer_blast_damage = NONE;
+	dword size = 0;
+	char const *names = tag_names_read(&size);
+	if (!names)
+		return;
+	long const hammer = tag_named(names, size, 'weap', "objects\\weapons\\melee\\gravity_hammer\\gravity_hammer");
+	long const sword = tag_named(names, size, 'weap', "objects\\weapons\\melee\\energy_blade\\energy_blade");
+	long const model = tag_named(names, size, 'mode', "objects\\weapons\\melee\\gravity_hammer\\gravity_hammer");
+	long const blow = tag_named(names, size, 'jpt!', "objects\\characters\\brute\\damage_effects\\tartarus_hammer_melee");
+	if (hammer == NONE || sword == NONE || model == NONE || blow == NONE)
+		return;
+
+	/* the model, whose one node takes the name of the sword's, so that the hands carry it */
+	byte const *const map_model = (byte const *)g_tag_instances[model].bytes;
+	s_weapon_definition const *const blade = (s_weapon_definition const *)g_tag_instances[sword].bytes;
+	if (at<long>((byte *)map_model, k_render_model_nodes) != 1 || blade->player_animation_count != k_player_characters)
+		return;
+	long held = NONE;
+	for (long k = 0; k < k_player_characters; k++)
+		if (blade->player_animations[k].render_model_index != NONE)
+			held = blade->player_animations[k].render_model_index;
+	if (held == NONE)
+		return;
+	memcpy(g_hammer_model, map_model, k_render_model_tag_size);
+	memcpy(&g_hammer_nodes[0], at<byte *>(g_hammer_model, k_render_model_nodes + 4), sizeof(s_render_model_node));
+	g_hammer_nodes[0].name = at<s_render_model_node *>((byte *)g_tag_instances[held & 0xffff].bytes, k_render_model_nodes + 4)->name;
+	*(long *)g_hammer_nodes[0].unknown5c = k_node_offset_mark;
+	memcpy(&g_hammer_nodes[1].inverse, g_hammer_grip, sizeof(g_hammer_grip));
+	at<byte *>(g_hammer_model, k_render_model_nodes + 4) = (byte *)g_hammer_nodes;
+
+	s_weapon_definition *const weapon = (s_weapon_definition *)g_hammer_weapon;
+	memcpy(g_hammer_weapon, g_tag_instances[hammer].bytes, k_weapon_tag_size);
+	weapon->melee = blade->melee;
+	for (long k = 0; k < k_melee_entry_count; k++)
+		if (at<long>((byte *)&weapon->melee.entries[k].damage, 4) != NONE)
+			at<long>((byte *)&weapon->melee.entries[k].damage, 4) = g_tag_instances[blow].datum_index;
+	/* how far it reaches for a target */
+	memcpy(weapon->unknown208, blade->unknown208, 0x10);
+	weapon->animation_weapon_class = blade->animation_weapon_class;
+	weapon->animation_weapon_type = blade->animation_weapon_type;
+	weapon->hud_layout_index = blade->hud_layout_index;
+	memcpy(g_hammer_weapon + 0x308, (byte const *)blade + 0x308, 0xc);
+
+	long const first = count + k_bolt_lights;
+	for (long k = 0; k < k_hammer_tags; k++)
+	{
+		s_tag_instance *tag = &g_longer_tags[first + k];
+		*tag = g_tag_instances[k == k_hammer_model ? model : hammer];
+		tag->datum_index = g_tag_instances[0].datum_index + (first + k) * 0x10001;
+	}
+	g_longer_tags[first + k_hammer_model].bytes = g_hammer_model;
+	g_longer_tags[first + k_hammer_weapon].bytes = g_hammer_weapon;
+	for (long k = 0; k < k_player_characters; k++)
+	{
+		g_hammer_animations[k] = blade->player_animations[k];
+		if (g_hammer_animations[k].render_model_index != NONE)
+			g_hammer_animations[k].render_model_index = g_longer_tags[first + k_hammer_model].datum_index;
+	}
+	weapon->player_animation_count = k_player_characters;
+	weapon->player_animations = g_hammer_animations;
+	g_hammer_tag = g_longer_tags[first + k_hammer_weapon].datum_index;
+	/* the blast of Tartarus's own, which the animations of his body start */
+	long const effect = tag_named(names, size, 'effe', "effects\\objects\\characters\\brute\\tartarus_hammer_impact");
+	long const blast = tag_named(names, size, 'jpt!', "objects\\characters\\brute\\damage_effects\\tartarus_hammer_explosion");
+	if (effect != NONE && blast != NONE)
+	{
+		g_hammer_blast_effect = g_tag_instances[effect].datum_index;
+		g_hammer_blast_damage = g_tag_instances[blast].datum_index;
+	}
+	port_tag_note("a gravity hammer for the player in", cache_file_globals.header.name);
+}
+
 void bolt_lights_apply()
 {
 	if (!cache_file_globals.loaded || !g_tag_instances || !cache_file_globals.tags ||
 		g_tag_instances != (s_tag_instance *)cache_file_globals.tags->instances)
 		return;
 	long const count = cache_file_globals.tags->instance_count;
-	if (count + k_bolt_lights > k_most_tags)
+	if (count + k_bolt_lights + k_hammer_tags > k_most_tags)
 		return;
 	/* a light of the map's that shines all round, for all that is not set below */
 	byte *like = NULL;
@@ -134,6 +239,7 @@ void bolt_lights_apply()
 		tag->bytes = light;
 	}
 	g_tag_instances = g_longer_tags;
+	hammer_apply(count);
 	if (!port_muzzle_light_wanted())
 		return;
 	dword size = 0;
@@ -321,4 +427,81 @@ long cache_file_queue_location_read(dword location, long size, void *buffer, dwo
 
 	handle.handle = file;
 	return async_read_queue_task(handle, buffer, size, location & 0x3fffffff, category, priority, bytes_read, done);
+}
+
+/* ---- the weapons of the level, for the cheats (cheats_screen.cpp) ---- */
+
+struct s_weapon_name
+{
+	char const *tag;  /* the end of the tag's name */
+	char const *name;
+};
+/* those that a player can hold. A level's other weapons are parts of vehicles, turrets and enemies */
+static s_weapon_name const g_weapon_names[] =
+{
+	{ "\\battle_rifle", "Battle Rifle" },
+	{ "\\smg", "SMG" },
+	{ "\\magnum", "Magnum" },
+	{ "\\shotgun", "Shotgun" },
+	{ "\\sniper_rifle", "Sniper Rifle" },
+	{ "\\rocket_launcher", "Rocket Launcher" },
+	{ "\\energy_blade", "Energy Sword" },
+	{ "\\plasma_pistol", "Plasma Pistol" },
+	{ "\\plasma_rifle", "Plasma Rifle" },
+	{ "\\brute_plasma_rifle", "Brute Plasma Rifle" },
+	{ "\\needler", "Needler" },
+	{ "\\covenant_carbine", "Covenant Carbine" },
+	{ "\\beam_rifle", "Beam Rifle" },
+	{ "\\flak_cannon", "Fuel Rod Gun" },
+	{ "\\brute_shot", "Brute Shot" },
+	{ "\\sentinel_aggressor_beam", "Sentinel Beam" },
+	{ "\\gravity_hammer", "Gravity Hammer" },
+	{ "\\scarab_main_gun_handheld", "Scarab Gun" },
+	{ "\\phantom_turret_handheld", "Phantom Gun" },
+	{ "\\big_needler_handheld", "Turret Gun" },
+};
+
+long __cdecl hammer_blast_effect(long weapon_tag)
+{
+	return weapon_tag != NONE && weapon_tag == g_hammer_tag ? g_hammer_blast_effect : NONE;
+}
+
+bool __cdecl hammer_blast_is(long damage_tag)
+{
+	return damage_tag != NONE && damage_tag == g_hammer_blast_damage;
+}
+
+long level_weapons_list(s_level_weapon *weapons, long capacity)
+{
+	long found = 0;
+	dword size = 0;
+	if (!cache_file_globals.loaded || !g_tag_instances || !cache_file_globals.tags)
+		return 0;
+	char *names = tag_names_read(&size);
+	if (!names)
+	{
+		port_tag_note("no names of tags in", cache_file_globals.header.name);
+		return 0;
+	}
+	for (long n = 0; n < sizeof(g_weapon_names) / sizeof(g_weapon_names[0]) && found < capacity; n++)
+	{
+		long const part = strlen(g_weapon_names[n].tag);
+		char const *name = names;
+		for (long i = 0; i < cache_file_globals.tags->instance_count && name < names + size; i++, name += strlen(name) + 1)
+		{
+			long const length = strlen(name);
+			if (length < part || strcmp(name + length - part, g_weapon_names[n].tag) || !tag_bytes(i, 'weap'))
+				continue;
+			weapons[found].tag = g_tag_instances[i].datum_index;
+			if (!strcmp(g_weapon_names[n].tag, "\\gravity_hammer"))
+			{
+				if (g_hammer_tag == NONE)
+					break;
+				weapons[found].tag = g_hammer_tag;
+			}
+			weapons[found++].name = g_weapon_names[n].name;
+			break;
+		}
+	}
+	return found;
 }

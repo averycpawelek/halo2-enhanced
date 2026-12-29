@@ -5,6 +5,7 @@
 #define PORT_MACOS_COMPAT_H
 #include <dlfcn.h>
 #include <errno.h>
+#include <fcntl.h>
 #include <pthread.h>
 #include <stdlib.h>
 #include <string.h>
@@ -12,6 +13,7 @@
 #include <sys/stat.h>
 #include <sys/syscall.h>
 #include <time.h>
+#include <unistd.h>
 
 #include "window.h"
 
@@ -64,6 +66,26 @@ ssize_t port_mac_sendmsg(int, const struct msghdr *, int);
 ssize_t port_mac_recvmsg(int, struct msghdr *, int);
 #define sendmsg port_mac_sendmsg
 #define recvmsg port_mac_recvmsg
+/* macOS 26's SDK has no pipe2. The flags are set after the pipe is made, so a program started by another thread in
+   between could inherit it */
+static inline int port_mac_pipe2(int ends[2], int flags)
+{
+	int i;
+	if (pipe(ends) != 0)
+		return -1;
+	for (i = 0; i < 2; i++)
+		if (((flags & O_CLOEXEC) && fcntl(ends[i], F_SETFD, FD_CLOEXEC) != 0) ||
+			((flags & O_NONBLOCK) && fcntl(ends[i], F_SETFL, O_NONBLOCK) != 0))
+		{
+			const int why = errno;
+			close(ends[0]);
+			close(ends[1]);
+			errno = why;
+			return -1;
+		}
+	return 0;
+}
+#define pipe2 port_mac_pipe2
 #endif
 #define clock_nanosleep port_mac_clock_nanosleep
 #define pthread_getcpuclockid port_mac_getcpuclockid

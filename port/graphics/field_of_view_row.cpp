@@ -1,8 +1,8 @@
-/* The campaign's pause menu with a row for the field of view (HALO2_PORT_FIELD_OF_VIEW), between the settings and the
-   way out. Left and right change it, A goes on to the next one and from the widest to the first. The world behind the
+/* The campaign's pause menu with a row for the field of view (HALO2_PORT_FIELD_OF_VIEW) and one that opens the cheats
+   (HALO2_PORT_CHEATS, cheats_screen.cpp), between the settings and the way out. Left and right change it, A goes on to the next one and from the widest to the first. The world behind the
    menu shows it at once.
 
-   Without the setting the list has the console's five rows and does what src/menu_screens.cpp and src/pause_game.cpp do.
+   Without the settings the list has the console's five rows and does what src/menu_screens.cpp and src/pause_game.cpp do.
    The game's screen and list keep their size and their names, so the menu has classes of its own here.
 
    This file uses the game's build flags. port/link/doubled_known.tsv selects campaign_pause_screen_create. */
@@ -33,6 +33,8 @@
 #include "dialog_screens.h"
 #include "screen_ids.h"
 #include "field_of_view.h"
+#include "cheats.h"
+#include "cheats_screen.h"
 
 /* pause_game.cpp */
 void pause_game_list_choose_revert(c_ui_widget *screen);
@@ -61,13 +63,18 @@ enum
 
 enum
 {
-	k_row_view = _pause_game_item_quit, /* where the console's list has its way out, which then comes behind it */
-	k_most_rows = k_pause_game_item_count + 1
+	k_row_added = _pause_game_item_quit, /* where the console's list has its way out, which then comes behind them */
+	k_most_rows = k_pause_game_item_count + 2
 };
 
 static inline bool is_view_row(long row)
 {
-	return row == k_row_view && port_view_degrees() != 0;
+	return row == k_row_added && port_view_degrees() != 0;
+}
+
+static inline bool is_cheats_row(long row)
+{
+	return row == k_row_added + (port_view_degrees() != 0) && port_cheats_offered();
 }
 
 class c_port_pause_row : public c_pause_game_list_item
@@ -82,7 +89,7 @@ public:
 	c_port_pause_list(word user_flags);
 
 	virtual void *get_item_data() { return items; }
-	virtual long get_item_count() { return k_pause_game_item_count + (port_view_degrees() != 0); }
+	virtual long get_item_count() { return k_pause_game_item_count + (port_view_degrees() != 0) + (port_cheats_offered() != 0); }
 	virtual void bind_item_row(c_ui_widget *widget, long unused);
 
 	void handle_item(s_controller_reference **controller, long *item);
@@ -159,6 +166,12 @@ void c_port_pause_list::bind_item_row(c_ui_widget *widget, long unused)
 		text->widget_get_text_buffer()->set_text(words);
 		return;
 	}
+	if (is_cheats_row(row))
+	{
+		static word const words[] = { 'C', 'h', 'e', 'a', 't', 's', 0 };
+		text->widget_get_text_buffer()->set_text((word *)words);
+		return;
+	}
 	switch (row)
 	{
 	case _pause_game_item_resume:
@@ -192,6 +205,11 @@ void c_port_pause_list::handle_item(s_controller_reference **controller, long *i
 		port_view_step(1, true);
 		if (widget)
 			bind_item_row(widget, 0);
+		return;
+	}
+	if (is_cheats_row(row))
+	{
+		cheats_screen_open(screen, 1 << (*controller)->controller_index);
 		return;
 	}
 	switch (row)
