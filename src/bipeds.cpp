@@ -29,6 +29,7 @@
 #include "units.h"
 #include "globals.h"
 #include "cheats.h"
+#include "player_powers.h"
 #include "port_differences.h"
 #include "data_array.h"
 #include "real_math_types.h"
@@ -1440,7 +1441,8 @@ void __stdcall biped_late_update(long biped_object_index)
 				// The walker measured approach speed relative to the platform.
 				// A recent impact adds to that speed before the landing test.
 				if (biped->physics_mode == _biped_physics_walking && (result.low_flags & k_contact_landed)
-					PORT_AND(biped->player_index == NONE || !cheat_is_active(_cheat_flying)))
+					PORT_AND(biped->player_index == NONE || !cheat_is_active(_cheat_flying))
+					PORT_AND(!player_powers_break_fall(biped_object_index)))
 				{
 					real impact_speed = biped->landing_velocity;
 
@@ -3802,7 +3804,8 @@ void biped_check_fatal_descent(long biped_object_index)
 	bool immune = (TEST_FIELD_BIT((biped->unit_flags >> _unit_fall_immune_bit) & 1)) ||
 		(TEST_FIELD_BIT((definition->biped.flags >> _biped_definition_fall_immune_bit) & 1)) ||
 		TEST_FIELD_BIT(((s_biped_vitality_flags *)&biped->vitality_flags)->is_damage_immune)
-		PORT_ONLY(|| (biped->player_index != NONE && (cheat_is_active(_cheat_invincible) || cheat_is_active(_cheat_flying))));
+		PORT_ONLY(|| (biped->player_index != NONE && (cheat_is_active(_cheat_invincible) || cheat_is_active(_cheat_flying) ||
+			player_powers_break_fall(biped_object_index))));
 	vector3f velocity;
 	real falling;
 	real crouch_vertical_speed;
@@ -4672,6 +4675,7 @@ bool __stdcall biped_apply_physics_movement(long biped_object_index, long *anima
 	{
 		character_physics_compute_move(&move, &biped->physics_mode, movement_input);
 		PORT_ONLY(biped_fly(biped_object_index, movement_input, &move);)
+		PORT_ONLY(player_powers_pull(biped_object_index, movement_input, &move);)
 		biped->forward = move.forward;
 		movement_input->forward = move.forward;
 		biped->up = move.up;

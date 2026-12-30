@@ -27,6 +27,7 @@
 #include "player_profile_storage.h"
 #include "player_slots.h"
 #include "port_differences.h"
+#include "player_powers.h"
 
 enum
 {
@@ -90,6 +91,7 @@ void __stdcall player_control_build_action(long acting_player_index, real frame_
 	// A new confirm press can still request a cutscene revert while input is blocked.
 	byte input_blocked = window_manager_is_input_captured(player_record->controller_index) | main_has_pending_request() |
 		g_camera_modes.entries[player_record->user_index].blocks_input;
+	PORT_ONLY(player_powers_read_controls(player_record->user_index, player_record->controller_index, &input_sample);)
 	if (input_blocked)
 	{
 		bool confirm_pressed = (input_sample.interaction_flags >> (long)_interaction_confirm_bit) & 1;

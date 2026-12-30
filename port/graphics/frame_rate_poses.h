@@ -11,6 +11,9 @@ void port_poses_note(void);
 void port_poses_begin(void);
 void port_poses_end(void);
 
+/* While a picture is drawn: how much of the way from the last step to this one it shows, 1: all. */
+float port_poses_part(void);
+
 /* the same for what moves by a step a drawing (frame_rate_effects.cpp): stepped, whether the world has gone on */
 void port_fades_begin(bool stepped);
 void port_fades_end(void);

@@ -14,6 +14,11 @@ enum e_cheat
 	_cheat_invincible,
 	_cheat_unlimited_ammunition,
 	_cheat_flying,
+	/* the player's powers (player_powers.h) */
+	_cheat_grapple,
+	_cheat_windblast,
+	_cheat_blink,
+	_cheat_watch,
 	_cheat_time_powers, /* bent_time.h */
 
 	k_cheat_count

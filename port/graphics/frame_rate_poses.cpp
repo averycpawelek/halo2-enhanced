@@ -46,6 +46,7 @@
 #include <string.h>
 #include "frame_rate.h"
 #include "frame_rate_poses.h"
+#include "player_powers.h"
 #include "bent_time.h"
 
 enum
@@ -695,8 +696,10 @@ static void cameras_begin(real part, bool stepped)
 		long const type = camera_get_view_type(user);
 		s_camera_observer_view const last = pose->own;
 		/* (the player can turn as far in a picture as a cut does) */
+		vector3f watched; /* the way back of what the camera of a power follows, however fast that goes */
+		bool const watches = player_powers_watch_shift(user, &watched);
 		bool const follows = pose->known && pose->type == type &&
-			(type == _camera_view_first_person || !is_a_cut(last, *view));
+			(type == _camera_view_first_person || watches || !is_a_cut(last, *view));
 		pose->own = *view;
 		view_keep(pose, pose->own, follows);
 		pose->since_step++;
@@ -718,6 +721,8 @@ static void cameras_begin(real part, bool stepped)
 			camera_to_exact_place(user, view);
 			sway_shown(pose, part, view);
 		}
+		else if (watches)
+			move_back(watched, g_world.time != NONE ? g_world_part : part, view);
 		else if (follows)
 			camera_before(pose, part, view);
 		pose->type = type;
@@ -773,6 +778,11 @@ void port_poses_begin(void)
 	port_fades_begin(stepped);
 	g_drawn_at = now;
 	g_drawn_part = part;
+}
+
+real port_poses_part(void)
+{
+	return g_is_noted ? g_drawn_part : 1.0f;
 }
 
 void port_poses_end(void)
