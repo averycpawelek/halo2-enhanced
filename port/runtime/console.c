@@ -158,7 +158,7 @@ long PORT_HOST_CALL port_all_levels_open(void)
 
 /* the campaign's cheats (include/cheats.h): whether the pause menu offers them, whether one is on, and its switch.
    All are off when the program starts, and nothing keeps them */
-#define PORT_CHEAT_COUNT 3
+#define PORT_CHEAT_COUNT 4
 #define PORT_CONTROLLER_COUNT 4
 static long port_cheats[PORT_CHEAT_COUNT];
 
