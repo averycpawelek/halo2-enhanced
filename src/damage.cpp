@@ -69,6 +69,7 @@
 #include "vector_magnitudes.h"
 #include "value_limits.h"
 #include "port_differences.h"
+#include "cheats.h"
 
 // Object slots and tag entries hold untyped data. The casts below select the record for each kind.
 // object_get_damage_info and character_vitality_settings_get return record addresses as longs.
@@ -1181,6 +1182,15 @@ void __stdcall damage_apply_area_to_object(s_damage_event *event, long object_in
 			scale = falloff;
 		}
 
+#if GAME_BUILD
+		// The blast of the player's hammer shakes whoever strikes it and does them no harm.
+		if (object_index == event->owner.object_index && object->type == _object_kind_biped &&
+			object->player_index != NONE && hammer_blast_is(event->definition_index))
+		{
+			outside = true;
+			scale = 0.0f;
+		}
+#endif
 		event->distance_scale = scale;
 		event->feedback_scale = scale;
 		if (outside)
@@ -1547,6 +1557,15 @@ bool __stdcall damage_object_has_riders(long object_index, bool players_only, bo
 	return result;
 }
 
+#if GAME_BUILD
+/* True for a player's own body while the cheat is on, not for a vehicle that a player drives. */
+static bool damage_spares_player(long object_index)
+{
+	s_damage_object *object = DAMAGE_OBJECT(object_index);
+	return ((1 << object->type) & k_object_biped_flag) && object->player_index != NONE && cheat_is_active(_cheat_invincible);
+}
+#endif
+
 // Returns the body damage after applying the hit material's armor factors. Invulnerability blocks body
 // damage. A protected body admits only penetrating hits.
 // @retail 0xd9020
@@ -1555,7 +1574,7 @@ real damage_apply_body_resistance(long object_index, s_damage_region_accumulator
 {
 	real result = accumulator->damage;
 
-	if (TEST_FIELD_BIT(DAMAGE_OBJECT(object_index)->damage_flags.is_invulnerable))
+	if (TEST_FIELD_BIT(DAMAGE_OBJECT(object_index)->damage_flags.is_invulnerable) PORT_ONLY(|| damage_spares_player(object_index)))
 		result = 0.0f;
 	if ((accumulator->vitality_settings->flags_low & k_damage_info_protected_body) &&
 		!(definition->flags_low & k_hit_rule_penetrate_protection))
@@ -1686,7 +1705,7 @@ void damage_apply_to_shield(long object_index, s_damage_effect_definition const 
 	{
 		body_damage = 0.0f;
 	}
-	else if (!TEST_FIELD_BIT(object->damage_flags.is_invulnerable))
+	else if (!TEST_FIELD_BIT(object->damage_flags.is_invulnerable) PORT_AND(!damage_spares_player(object_index)))
 	{
 		/* Written this way to match the original's code. */
 		bool ignore_difficulty = definition->category == _damage_category_ignore_difficulty;
@@ -3232,6 +3251,8 @@ void __stdcall damage_apply_to_object(s_damage_event *event, long object_index, 
 					}
 				}
 
+				PORT_SET_IF(damage_spares_player(current_index), kill, false);
+
 				// Scale the remainder for a seated target before testing for an outright kill.
 				if (i + 1 < object_count)
 					accumulator.damage = damage_get_rider_multiplier(current_index, objects[i + 1], event) * damage;
@@ -3879,7 +3900,7 @@ bool object_advance_timers(long object_index)
 		if (TEST_FIELD_BIT(object->damage_flags.kill_requested) || TEST_FIELD_BIT(object->damage_flags.reactionless_kill_requested) ||
 			TEST_FIELD_BIT(object->damage_flags.unscored_kill_requested))
 		{
-			if (g_current_game->simulation_mode != _simulation_distributed_client)
+			if (g_current_game->simulation_mode != _simulation_distributed_client PORT_AND(!damage_spares_player(object_index)))
 			{
 				damage_apply_default_kill(object_index, NULL, TEST_FIELD_BIT(object->damage_flags.reactionless_kill_requested),
 					TEST_FIELD_BIT(object->damage_flags.unscored_kill_requested), false);

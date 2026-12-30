@@ -146,6 +146,9 @@
 #include "value_limits.h"
 #include "whole_byte.h"
 #include "port_differences.h"
+#include "cheats.h"
+#include "effect_instances.h"
+#include "effects.h"
 #include "unrounded_products.h"
 #include "float_rounding.h"
 #include "unit_aim_directions.h"
@@ -7352,6 +7355,34 @@ void __stdcall unit_strike_melee(long unit_index, long animation_name, byte supp
 			}
 		}
 	}
+#if GAME_BUILD
+	// The player's hammer blasts at each swing, like Tartarus's: where it strikes, or at the end of its reach.
+	if (weapon_index != NONE && !suppress_target_damage)
+	{
+		long const blast_effect = hammer_blast_effect(UNIT_GET(weapon_index)->definition_index);
+		if (blast_effect != NONE)
+		{
+			s_unit_melee_box const *box = (s_unit_melee_box const *)((byte const *)UNIT_DEFINITION_GET(UNIT_GET(weapon_index)) +
+				offsetof(s_weapon_definition, melee));
+			bool const struck = hit_index != NONE || material_index.m_index != g_surface_material_none;
+			s_damage_owner owner;
+			s_effect_marker marker;
+
+			object_get_damage_owner(unit_index, &owner);
+			if (!struck)
+				unit_get_eye_position(unit_index, &point);
+			// a little off the surface, or the surface itself would be cover from the blast
+			vector3f const *const away = struck ? &normal : &unit->aim_direction;
+			real const distance = struck ? 0.05f : box->depth;
+			marker.name = _string_id_any;
+			marker.position.x = point.x + away->i * distance;
+			marker.position.y = point.y + away->j * distance;
+			marker.position.z = point.z + away->k * distance;
+			marker.forward = normal;
+			effect_new_at_markers((s_effect_owner const *)&owner, 1, &marker, _effect_mode_force_creation, blast_effect);
+		}
+	}
+#endif
 	// A hit can affect a breakable surface even without a target object.
 	if (damage_index != NONE && (hit_index != NONE || shatter_bit_slot != NONE))
 	{

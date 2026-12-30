@@ -67,6 +67,10 @@
 #include "cutscene_camera_motion.h"
 #include "ai.h"
 #include "cutscene_points.h"
+#include "port_differences.h"
+#if GAME_BUILD
+#include "bent_time.h"
+#endif
 
 enum
 {
@@ -166,14 +170,18 @@ void game_finish_countdown_update();
 // Runs the game subsystems for one running tick. The caller handles the simulation update and the clock.
 static __forceinline void game_loop_tick_update(s_simulation_block_data *block)
 {
+	PORT_ONLY(bent_time_tick_begin();)
 	// Apply player input before AI and scripts decide what to do.
 	players_update_spawns_and_actions((byte const *)block);
 	game_random_seed_stir((s_game_input_view const *)block);
+	PORT_IF(bent_time_world_ticks())
 	ai_run_tick();
+	PORT_IF(bent_time_world_ticks())
 	recorded_animation_update();
 	sound_update_cooldowns();
 	game_engine_tick_gameplay();
 	game_results_update();
+	PORT_IF(bent_time_world_ticks())
 	hs_scheduler_update();
 
 	// Determine which parts of the map need object and physics updates.
@@ -182,6 +190,7 @@ static __forceinline void game_loop_tick_update(s_simulation_block_data *block)
 	havok_world_step();
 	objects_update_after_physics();
 	objects_finish_tick();
+	PORT_IF(bent_time_world_ticks())
 	impacts_update();
 	effects_advance_tick();
 	lights_advance_tick();

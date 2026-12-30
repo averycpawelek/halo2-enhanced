@@ -60,6 +60,7 @@
 #include "player_configuration_checks.h"
 #include "bit_vector.h"
 #include "level_catalog.h"
+#include "open_levels.h"
 #include "level_definitions.h"
 #include "localized_definition_text.h"
 #include "data_array.h"
@@ -3557,6 +3558,7 @@ c_campaign_level_handles_list::c_campaign_level_handles_list(word user_flags, bo
 
 	s_record_pool *levels = level_get_campaign_list();
 	long last_level = player_slots_get_furthest_level();
+	PORT_ONLY(if (port_all_levels_open()) last_level = level_last_campaign_map(k_main_campaign_id);)
 
 	bool const *is_for_squad_reference = &is_for_squad;
 	if (*is_for_squad_reference && last_level <= k_first_squad_level - 1)

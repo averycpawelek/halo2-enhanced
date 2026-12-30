@@ -20,6 +20,8 @@
 #include "base_definitions.h"
 #include "camera_storage.h"
 #include "globals.h"
+#include "cheats.h"
+#include "port_differences.h"
 #include "real_math_types.h"
 #include "animation_playback_sampling.h"
 #include "render_model_tag.h"
@@ -322,6 +324,14 @@ void first_person_nodes_remap(transform4x3f const *base, transform4x3f *model_no
 			{
 				model_nodes[model_node_index] = nodes[graph_node_index];
 			}
+#if GAME_BUILD
+			s_render_model_node const *node = &model->nodes[model_node_index];
+			if (*(long const *)node->unknown5c == k_node_offset_mark)
+			{
+				transform4x3f const carrier = model_nodes[model_node_index];
+				matrix4x3_concatenate(&carrier, &node[1].inverse, &model_nodes[model_node_index]);
+			}
+#endif
 		}
 	}
 }

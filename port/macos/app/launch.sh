@@ -168,7 +168,7 @@ not_the_consoles=
 if [ "$(sed -n 's/^HALO2_PORT_PRESET=\([a-z]*\).*/\1/p' "$options" | tail -n 1)" = xbox ]; then
     not_the_consoles=' HALO2_PORT_PICTURE HALO2_PORT_PICTURE_SCALE HALO2_PORT_FRAME_RATE HALO2_PORT_VULKAN_LIGHT
         HALO2_PORT_SPLIT_SCREEN_DETAIL HALO2_PORT_CAMPAIGN_PLAYERS HALO2_PORT_WINDOW_MOUSE_AIM
-        HALO2_PORT_PIXEL_SPREAD HALO2_PORT_RASTER_HALF HALO2_PORT_WINDOW_FIT HALO2_PORT_FIELD_OF_VIEW
+        HALO2_PORT_PIXEL_SPREAD HALO2_PORT_RASTER_HALF HALO2_PORT_WINDOW_FIT HALO2_PORT_FIELD_OF_VIEW HALO2_PORT_CHEATS
         HALO2_PORT_STENCIL_SHADOWS HALO2_PORT_MUZZLE_LIGHT HALO2_PORT_DRAW_DISTANCE '
 fi
 cr=$(printf '\r')
@@ -185,8 +185,8 @@ while IFS= read -r line || [ -n "$line" ]; do
     esac
 done <"$options"
 
-# the pause menu's row for the field of view, but not with the preset "OG Xbox"
-[ -n "$not_the_consoles" ] || export HALO2_PORT_FIELD_OF_VIEW="${HALO2_PORT_FIELD_OF_VIEW-70}"
+# the pause menu's rows for the field of view and the cheats, but not with the preset "OG Xbox"
+[ -n "$not_the_consoles" ] || export HALO2_PORT_FIELD_OF_VIEW="${HALO2_PORT_FIELD_OF_VIEW-70}" HALO2_PORT_CHEATS="${HALO2_PORT_CHEATS-1}"
 
 export HALO2_PORT_GRAPHICS="${HALO2_PORT_GRAPHICS:-vulkan}"
 export HALO2_PORT_WINDOW="${HALO2_PORT_WINDOW-1}"

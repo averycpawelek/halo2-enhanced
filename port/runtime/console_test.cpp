@@ -19,6 +19,8 @@
 #include "test_root.h"
 #include "campaign_players.h"
 #include "split_screen_detail.h"
+#include "open_levels.h"
+#include "cheats.h"
 #include "game_notes.h"
 
 /* setenv is test.h's */
@@ -656,6 +658,37 @@ static void test_campaign_players()
 	setenv("HALO2_PORT_CAMPAIGN_PLAYERS", "", 1);
 }
 
+/* what the campaign's list of levels asks (include/open_levels.h) */
+static void test_all_levels()
+{
+	TEST_CHECK("port_all_levels_open", "the campaign's list has every level by default", port_all_levels_open());
+	setenv("HALO2_PORT_ALL_LEVELS", "0", 1);
+	TEST_CHECK("port_all_levels_open", "HALO2_PORT_ALL_LEVELS=0 leaves the console's list", !port_all_levels_open());
+	setenv("HALO2_PORT_ALL_LEVELS", "", 1);
+}
+
+/* the campaign's cheats (include/cheats.h) */
+static void test_cheats()
+{
+	TEST_CHECK("port_cheats_offered", "the pause menu has no cheats by default", !port_cheats_offered());
+	setenv("HALO2_PORT_CHEATS", "1", 1);
+	TEST_CHECK("port_cheats_offered", "HALO2_PORT_CHEATS=1 offers them", port_cheats_offered());
+	setenv("HALO2_PORT_CHEATS", "", 1);
+	TEST_CHECK("port_cheat_on", "both are off at the start", !port_cheat_on(_cheat_invincible) && !port_cheat_on(_cheat_unlimited_ammunition));
+	port_cheat_switch(_cheat_invincible);
+	TEST_CHECK("port_cheat_switch", "one goes on without the other", port_cheat_on(_cheat_invincible) && !port_cheat_on(_cheat_unlimited_ammunition));
+	port_cheat_switch(_cheat_invincible);
+	TEST_CHECK("port_cheat_weapon", "no weapon is chosen at the start", port_cheat_weapon(0) == NONE);
+	port_cheat_weapon_choose(1, (long)0xe1740000);
+	port_cheat_weapon_choose(4, 1);
+	TEST_CHECK("port_cheat_weapon", "one is chosen for its controller alone", port_cheat_weapon(1) == (long)0xe1740000 && port_cheat_weapon(0) == NONE && port_cheat_weapon(4) == NONE);
+	port_cheat_weapon_choose(1, NONE);
+	TEST_CHECK("port_cheat_weapon", "and taken back", port_cheat_weapon(1) == NONE);
+	port_cheat_switch(k_cheat_count);
+	port_cheat_switch(NONE);
+	TEST_CHECK("port_cheat_switch", "and off again, and a number that is none does nothing", !port_cheat_on(_cheat_invincible) && !port_cheat_on(k_cheat_count) && !port_cheat_on(NONE));
+}
+
 /* what the game asks before its first picture of a level (include/split_screen_detail.h) */
 static void test_split_screen_detail()
 {
@@ -919,6 +952,8 @@ int main()
 	test_video();
 	test_region_and_logon();
 	test_campaign_players();
+	test_all_levels();
+	test_cheats();
 	test_split_screen_detail();
 	test_game_notes();
 	test_launch_data();

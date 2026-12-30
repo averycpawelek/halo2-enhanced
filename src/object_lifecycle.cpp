@@ -42,6 +42,10 @@
 #include "game_subsystem_callbacks.h"
 #include "game_state_memory.h"
 #include "cluster_reference_lists.h"
+#include "port_differences.h"
+#if GAME_BUILD
+#include "bent_time.h"
+#endif
 
 enum
 {
@@ -306,7 +310,8 @@ void objects_update_after_physics()
 		long object_index = carrier_indices[i];
 		s_object_header_datum *header =
 			&((s_object_header_datum *)g_object_headers->data)[object_index & k_object_pool_index_mask];
-		if ((header->flags & k_object_header_late_update) && !(header->flags & k_object_header_deferred))
+		if ((header->flags & k_object_header_late_update) && !(header->flags & k_object_header_deferred)
+			PORT_AND(!bent_time_holds(object_index)))
 		{
 			object_update_after_physics(object_index);
 			platform_update_motion(object_index, i);
@@ -320,7 +325,7 @@ void objects_update_after_physics()
 	while ((header = step_to_next_object_header(&iterator)) != 0)
 	{
 		if ((header->flags & k_object_header_late_update) && !(header->flags & k_object_header_deferred) &&
-			!TEST_FIELD_BIT(header->object->in_carrier_list_word))
+			!TEST_FIELD_BIT(header->object->in_carrier_list_word) PORT_AND(!bent_time_holds(iterator.datum_index)))
 			object_update_after_physics(iterator.datum_index);
 	}
 	weapons_fire_pending_shots();
@@ -341,7 +346,7 @@ void objects_run_tick_updates()
 		s_object_header_datum *header =
 			&((s_object_header_datum *)g_object_headers->data)[object_index & k_object_pool_index_mask];
 		if ((header->flags & k_object_header_active) && (header->flags & k_object_header_awake) &&
-			!(header->flags & k_object_header_deferred))
+			!(header->flags & k_object_header_deferred) PORT_AND(!bent_time_holds(object_index)))
 		{
 			object_tick_before_physics(object_index);
 			if ((header->flags & k_object_header_late_update) && !(header->flags & k_object_header_deferred))
@@ -358,7 +363,7 @@ void objects_run_tick_updates()
 	while ((header = step_to_next_object_header(&iterator)) != 0)
 	{
 		if ((header->flags & k_object_header_active) && (header->flags & k_object_header_awake) &&
-			!(header->flags & k_object_header_deferred))
+			!(header->flags & k_object_header_deferred) PORT_AND(!bent_time_holds(iterator.datum_index)))
 		{
 			s_object_common_datum *object =
 				((s_object_header_datum *)g_object_headers->data)[iterator.datum_index & k_object_pool_index_mask].object;
@@ -382,6 +387,8 @@ void objects_finish_tick()
 	s_object_header_datum *header;
 	while ((header = step_to_next_object_header(&iterator)) != 0)
 	{
+		// A held object that waits for this keeps waiting.
+		PORT_CONTINUE_IF(bent_time_holds(iterator.datum_index));
 		header->flags &= ~(long)k_object_header_attached_this_tick;
 		if ((header->flags & k_object_header_deferred) && (header->flags & k_object_header_active) &&
 			(header->flags & k_object_header_awake) &&

@@ -80,6 +80,7 @@
 #include "bit_vector.h"
 #include "player_slots.h"
 #include "port_differences.h"
+#include "cheats.h"
 #include "float_rounding.h"
 
 enum
@@ -1583,6 +1584,49 @@ bool unit_apply_loadout(s_player_loadout const *loadout, long unit_index)
 	return result;
 }
 
+#if GAME_BUILD
+/* Hands over the weapon that the player chose in the pause menu. With both slots full it takes the place of the one in
+   hand, which drops. A rider gets it after the ride. */
+static void player_give_chosen_weapon(long player_index, long unit_index)
+{
+	s_player_datum *player = interaction_player_get(player_index);
+	long const controller = player->controller_index;
+	long const tag = port_cheat_weapon(controller);
+
+	if (tag == NONE || g_current_game->game_type != _game_state_campaign || unit_index == NONE ||
+		interaction_object_get(g_object_headers, unit_index)->parent_index != NONE)
+		return;
+	port_cheat_weapon_choose(controller, NONE);
+
+	/* the choice can be from another level. The port's own tags stand behind the map's (port/graphics/tag_changes.cpp) */
+	enum { k_most_port_tags = 16 };
+	long const index = tag & k_tag_index_mask;
+	if (index >= cache_file_globals.tags->instance_count + k_most_port_tags || g_tag_instances[index].group_tag != _tag_code_weapon ||
+		g_tag_instances[index].datum_index != tag)
+		return;
+
+	byte creation[sizeof(s_object_placement_data)];
+	object_placement_set_defaults(creation, tag, unit_index, NULL);
+	long const weapon_index = object_new_from_placement(creation);
+	if (weapon_index == NONE)
+		return;
+
+	bool options[k_weapon_pickup_option_count];
+	bool given = false;
+	if (unit_get_weapon_pickup_options(unit_index, weapon_index, options) &&
+		(options[_pickup_add_primary] || options[_pickup_replace_primary]))
+	{
+		given = unit_give_weapon(unit_index, weapon_index,
+			options[_pickup_add_primary] ? _give_weapon_primary : _give_weapon_replace_primary);
+	}
+	if (!given)
+	{
+		port_game_note("a weapon from the cheats was not given: the player cannot carry it now");
+		object_request_deletion(weapon_index);
+	}
+}
+#endif
+
 // Turns the player's action into controls for the unit, including aim, movement, triggers and weapon selection.
 // Unless the seat disables the transform, seated aim uses the parent unit's up axis.
 // Walking can change the facing without changing the aim.
@@ -1590,6 +1634,7 @@ bool unit_apply_loadout(s_player_loadout const *loadout, long unit_index)
 void player_apply_unit_controls(long player_index, long unit_index, s_player_action const *input)
 {
 	s_player_datum *player = interaction_player_get(player_index);
+	PORT_ONLY(player_give_chosen_weapon(player_index, unit_index);)
 
 	// The unit index is read twice to match the original's code.
 	long controlled_unit_index = player->unit_index;

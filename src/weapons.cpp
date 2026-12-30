@@ -29,6 +29,8 @@
 #include "object_dispatch.h"
 #include "x87_round.h"
 #include "globals.h"
+#include "cheats.h"
+#include "port_differences.h"
 #include "object_markers.h"
 #include "model_tag.h"
 #include <math.h>
@@ -1036,7 +1038,7 @@ bool weapon_has_infinite_ammunition(long weapon_index)
 {
 	bool result = false;
 
-	if (g_current_game->game_type == _game_state_multiplayer)
+	if (g_current_game->game_type == _game_state_multiplayer PORT_ONLY(|| cheat_is_active(_cheat_unlimited_ammunition)))
 	{
 		long unit_index = weapon_inventory_unit_get(weapon_index);
 
@@ -3318,7 +3320,8 @@ void __stdcall weapon_barrel_take_shot(long weapon_index, short barrel_index)
 				!(((1 << ((s_object_header_datum *)g_object_headers->data)[unit_index & k_object_pool_index_mask].type) & k_object_vehicle_flag)) ||
 				!(unit_get_boost_fraction(unit_index) > 0.0f)) && !barrel->is_disabled)
 		{
-			if (TEST_FIELD_BIT(((s_weapon_item_flags_view *)weapon)->is_held_by_player))
+			if (TEST_FIELD_BIT(((s_weapon_item_flags_view *)weapon)->is_held_by_player)
+				PORT_AND(!cheat_is_active(_cheat_unlimited_ammunition)))
 				magazine->rounds_loaded -= (short)rounds;
 			if (magazine->rounds_loaded <= 0)
 				magazine->rounds_loaded = 0;

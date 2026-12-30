@@ -32,6 +32,7 @@
 #include <string.h>
 #include "frame_rate.h"
 #include "frame_rate_poses.h"
+#include "bent_time.h"
 
 extern real g_game_loop_frame_seconds;
 
@@ -55,10 +56,12 @@ static real step_seconds(real seconds)
 
 void game_loop_frame_update(real seconds)
 {
+	real const world_seconds = seconds * bent_time_world_rate();
 	if (seconds > 0.0f)
 	{
-		real const step = step_seconds(seconds);
-		contrails_advance_frame(seconds);
+		bent_time_read_buttons();
+		real const step = step_seconds(world_seconds);
+		contrails_advance_frame(world_seconds);
 		decals_frame_update();
 		if (step > 0.0f)
 			object_widgets_update_frame(*(long const *)&step); /* the widgets take the bits of a real in a long */
@@ -76,7 +79,7 @@ void game_loop_frame_update(real seconds)
 		g_game_loop_frame_seconds = seconds;
 		camera_tumbling_axes_update(seconds);
 	}
-	effects_advance_frame(seconds);
+	effects_advance_frame(world_seconds);
 	g_render_time += seconds;
 }
 

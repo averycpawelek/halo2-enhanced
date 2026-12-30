@@ -28,6 +28,8 @@
 #include "model_tag.h"
 #include "units.h"
 #include "globals.h"
+#include "cheats.h"
+#include "port_differences.h"
 #include "data_array.h"
 #include "real_math_types.h"
 #include "vector_products.h"
@@ -1152,6 +1154,87 @@ void __stdcall biped_track_touching_object(long biped_object_index, long object_
 
 #define BIPED_SURFACE_UNCACHEABLE(bsp, surface) ((bsp)->surfaces[surface].flags & k_surface_two_sided_flag)
 
+#if GAME_BUILD
+/* Where a player last stood, for an invincible one who falls into a pit. The older of two places a second apart, since the
+   newest can be the very edge. */
+enum { k_last_ground_players = 16 };
+struct s_last_ground
+{
+	point3f older, newer;
+	long time;
+	bool valid;
+};
+static s_last_ground g_last_ground[k_last_ground_players];
+
+static void biped_remember_ground(long biped_object_index)
+{
+	s_biped *biped = BIPED_GET(biped_object_index);
+	s_last_ground *ground = &g_last_ground[biped->player_index & (k_last_ground_players - 1)];
+	long const now = g_game_time_globals->game_time;
+
+	if (biped->parent_index != NONE || biped->physics_mode != _biped_physics_walking ||
+		(biped->biped_flags & k_biped_airborne_flag))
+		return;
+	/* a lift or a vehicle can be gone by the time the player is put back */
+	vector3f platform;
+	if (object_get_platform_velocity(biped_object_index, &platform, false) && length_sq3f(&platform) > 0.01f)
+		return;
+	/* the time is less than the last one after a checkpoint or in another level */
+	bool const again = !ground->valid || now < ground->time;
+	if (!again && now - ground->time < g_game_time_globals->ticks_per_second)
+		return;
+	object_get_world_position(biped_object_index, &biped->last_ground_position);
+	ground->older = again ? biped->last_ground_position : ground->newer;
+	ground->newer = biped->last_ground_position;
+	ground->time = now;
+	ground->valid = true;
+}
+
+static void biped_return_to_ground(long biped_object_index)
+{
+	s_biped *biped = BIPED_GET(biped_object_index);
+	s_last_ground const *ground = &g_last_ground[biped->player_index & (k_last_ground_players - 1)];
+
+	if (!ground->valid || biped->parent_index != NONE || cheat_is_active(_cheat_flying))
+		return;
+	object_set_position_and_axes(biped_object_index, &ground->older, NULL, NULL, NULL, false);
+	object_store_velocities(biped_object_index, g_real_math_zero_vector3d, NULL, false);
+	havok_object_set_velocity(biped_object_index, g_real_math_zero_vector3d, NULL, true);
+	biped->airborne_ticks = 0;
+}
+
+bool __stdcall biped_probe_ground(point3f const *point, vector3f const *direction, long preferred_instance_index,
+	long biped_object_index, long preferred_object_index, real length, point3f *hit_point, vector3f *normal,
+	long *surface_index, long *instance_index, long *support_index, long *bsp_key);
+#define k_pit_depth 100.0f /* world units without ground, about 300 m */
+
+/* True in a volume that kills, outside the level for a while, or in a fall that would kill with no ground below. */
+static bool biped_is_in_pit(long biped_object_index, bool outside)
+{
+	s_biped *biped = BIPED_GET(biped_object_index);
+	vector3f velocity;
+	point3f ground;
+
+	if (kill_volume_is_object_inside(biped_object_index))
+		return true;
+	if (!(biped->biped_flags & k_biped_airborne_flag))
+		return false;
+	if (outside && biped->airborne_ticks >= k_max_biped_counter)
+		return true;
+	object_root_read_velocities(biped_object_index, &velocity, NULL);
+	return velocity.k < 0.0f - ((s_falling_damage_settings *)g_globals_tag->falling_damage)->fatal_fall_speed &&
+		!biped_probe_ground(NULL, g_real_math_down3d, NONE, biped_object_index, NONE, k_pit_depth, &ground, NULL, NULL, NULL,
+			NULL, NULL);
+}
+
+/* True for an invincible player's biped, which a pit gives back. */
+static bool biped_is_spared(long biped_object_index)
+{
+	s_biped *biped = BIPED_GET(biped_object_index);
+	return biped->player_index != NONE && !TEST_FIELD_BIT(biped->body_depleted) && cheat_is_active(_cheat_invincible);
+}
+#endif
+
 /* Applies crouch and jump input, checks kill volumes and updates ground contacts after physics.
    The ground may belong to the structure (the level's own mesh), a geometry instance (a mesh placed in the
    level) or an object. For a two-sided surface of an instance, only the instance index is saved. */
@@ -1171,6 +1254,18 @@ void __stdcall biped_late_update(long biped_object_index)
 
 		// Kill volumes use fatal falling damage. Distributed clients skip the damage.
 		biped_check_long_fall(biped_object_index);
+#if GAME_BUILD
+		bool const outside = TEST_FIELD_BIT((biped->object_flags >> _object_outside_structure_bit) & 1);
+		/* kept without the cheat too, for a player who turns it on in the middle of a fall */
+		if (biped->player_index != NONE && !outside && port_cheats_offered() && !kill_volume_is_object_inside(biped_object_index))
+			biped_remember_ground(biped_object_index);
+		if (biped_is_spared(biped_object_index))
+		{
+			if (biped_is_in_pit(biped_object_index, outside))
+				biped_return_to_ground(biped_object_index);
+		}
+		else
+#endif
 		if (!(root->motion_state_flags & k_motion_at_rest) &&
 			kill_volume_is_object_inside(biped_object_index))
 		{
@@ -1344,7 +1439,8 @@ void __stdcall biped_late_update(long biped_object_index)
 
 				// The walker measured approach speed relative to the platform.
 				// A recent impact adds to that speed before the landing test.
-				if (biped->physics_mode == _biped_physics_walking && (result.low_flags & k_contact_landed))
+				if (biped->physics_mode == _biped_physics_walking && (result.low_flags & k_contact_landed)
+					PORT_AND(biped->player_index == NONE || !cheat_is_active(_cheat_flying)))
 				{
 					real impact_speed = biped->landing_velocity;
 
@@ -3705,7 +3801,8 @@ void biped_check_fatal_descent(long biped_object_index)
 	s_biped_definition *definition = BIPED_DEFINITION(biped);
 	bool immune = (TEST_FIELD_BIT((biped->unit_flags >> _unit_fall_immune_bit) & 1)) ||
 		(TEST_FIELD_BIT((definition->biped.flags >> _biped_definition_fall_immune_bit) & 1)) ||
-		TEST_FIELD_BIT(((s_biped_vitality_flags *)&biped->vitality_flags)->is_damage_immune);
+		TEST_FIELD_BIT(((s_biped_vitality_flags *)&biped->vitality_flags)->is_damage_immune)
+		PORT_ONLY(|| (biped->player_index != NONE && (cheat_is_active(_cheat_invincible) || cheat_is_active(_cheat_flying))));
 	vector3f velocity;
 	real falling;
 	real crouch_vertical_speed;
@@ -4499,6 +4596,45 @@ void __stdcall biped_play_footstep_effect(long biped_object_index, long effect, 
 	}
 }
 
+#if GAME_BUILD
+#define k_fly_speed 7.0f /* world units a second, about three times a run */
+#define k_fly_blend 0.2f /* of the change in velocity, each tick */
+
+/* The flying cheat: a player off the ground goes where the stick and the view say, up with jump and down with crouch, and
+   hangs still without them. On the ground the player walks as ever. */
+static void biped_fly(long biped_object_index, s_biped_movement_input const *input, s_biped_physics_move *move)
+{
+	s_biped *biped = BIPED_GET(biped_object_index);
+
+	if (biped->player_index == NONE || biped->physics_mode != _biped_physics_walking || TEST_FIELD_BIT(biped->body_depleted) ||
+		!(biped->biped_flags & k_biped_airborne_flag) || !cheat_is_active(_cheat_flying))
+		return;
+
+	/* the stick is relative to the way the walker faces, which can be off the view by a step of its legs */
+	vector3f aim;
+	unit_get_aim_direction(biped_object_index, &aim);
+	vector3f const *heading = &input->direction;
+	real const x = heading->i * biped->control.i - heading->j * biped->control.j;
+	real const y = heading->j * biped->control.i + heading->i * biped->control.j;
+	real const level = (real)sqrt(aim.i * aim.i + aim.j * aim.j);
+	vector3f wanted;
+	vector3f_assign(&wanted, x, y, 0.0f);
+	if (level > 0.01f)
+	{
+		real const ahead = (x * aim.i + y * aim.j) / level;
+		real const left = (y * aim.i - x * aim.j) / level;
+		vector3f_assign(&wanted, aim.i * ahead - aim.j / level * left, aim.j * ahead + aim.i / level * left, aim.k * ahead);
+	}
+	if ((biped->control_flags >> _control_jump_bit) & 1)
+		wanted.k += 1.0f;
+	if (biped->control_flags & k_control_crouch)
+		wanted.k -= 1.0f;
+	move->velocity.i = input->body_velocity.i + (wanted.i * k_fly_speed - input->body_velocity.i) * k_fly_blend;
+	move->velocity.j = input->body_velocity.j + (wanted.j * k_fly_speed - input->body_velocity.j) * k_fly_blend;
+	move->velocity.k = input->body_velocity.k + (wanted.k * k_fly_speed - input->body_velocity.k) * k_fly_blend;
+}
+#endif
+
 /* Applies motion and animation and returns true if the biped has a reason to wake or runs the movement step.
    A resting corpse with no reason to wake skips the step and returns false if its animation is frozen
    or it holds its death pose.
@@ -4535,6 +4671,7 @@ bool __stdcall biped_apply_physics_movement(long biped_object_index, long *anima
 		((state->flags & k_animation_state_is_frozen_flag) || (field_bit_test(*(word const *)animation_control, _unit_death_pose_bit)))))
 	{
 		character_physics_compute_move(&move, &biped->physics_mode, movement_input);
+		PORT_ONLY(biped_fly(biped_object_index, movement_input, &move);)
 		biped->forward = move.forward;
 		movement_input->forward = move.forward;
 		biped->up = move.up;
