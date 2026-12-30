@@ -125,6 +125,7 @@ int main(int argc, char **argv)
         fprintf(stderr, "the window at %#llx is not free (got %p)\n", GUEST_BIAS, window);
         return 2;
     }
+    setvbuf(stdout, NULL, _IOLBF, 0); /* what the image said before a crash */
     load(argv[1]);
     make_thunks();
 

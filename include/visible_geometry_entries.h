@@ -152,6 +152,19 @@ CHECK_SIZE(s_index_cache_storage, 0x2488);
 
 extern s_index_cache_storage g_first_person_light_cache;
 
+#if GAME_BUILD
+/* The weight and the replacement material (or NONE) of each entry in the cache, which an entry does not hold. The console
+   takes what an earlier entry left at the place where the copy goes. */
+#define FIRST_PERSON_LIGHT_LOOKS
+struct s_first_person_light_look
+{
+	long material;
+	byte weight;
+};
+extern s_first_person_light_look g_first_person_light_looks[k_first_person_light_first_block + k_first_person_light_limit]
+	[k_first_person_geometry_limit];
+#endif
+
 /* Start at the first light index so a step of one record lands on the next light index. */
 #define FIRST_PERSON_LIGHT_RECORDS \
 	((s_index_cache *)&g_first_person_light_cache.records.blocks[k_first_person_light_first_block].index)
