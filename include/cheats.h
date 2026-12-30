@@ -14,6 +14,7 @@ enum e_cheat
 	_cheat_invincible,
 	_cheat_unlimited_ammunition,
 	_cheat_flying,
+	_cheat_time_powers, /* bent_time.h */
 
 	k_cheat_count
 };

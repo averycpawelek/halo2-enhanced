@@ -20,6 +20,9 @@
 #include "havok_collision_listeners.h"
 #include "havok_component_insertion.h"
 #include "port_differences.h"
+#if GAME_BUILD
+#include "bent_time.h"
+#endif
 
 // This view of c_havok_component_listener has its queue of bodies that fell asleep.
 struct s_havok_step_body_queue
@@ -59,7 +62,9 @@ void havok_world_step()
 		/* The simulation masks floating-point exceptions and clears their flags after the step. */
 		_control87(k_fpu_default_control, k_fpu_exception_mask);
 		_mm_setcsr(_mm_getcsr() | k_sse_exception_mask);
+		PORT_ONLY(bent_time_physics_begin();)
 		((c_havok_world_stepper *)g_physics_simulation_world)->havok_world_simulate_step(&timing);
+		PORT_ONLY(bent_time_physics_end();)
 		_mm_setcsr(_mm_getcsr() & k_sse_clear_exception_flags_mask);
 		_clearfp();
 		_control87(k_fpu_default_control, k_fpu_all_control_mask);

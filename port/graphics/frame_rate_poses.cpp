@@ -46,6 +46,7 @@
 #include <string.h>
 #include "frame_rate.h"
 #include "frame_rate_poses.h"
+#include "bent_time.h"
 
 enum
 {
@@ -93,6 +94,10 @@ struct s_noted
 static s_noted g_notes[2];
 static s_noted *g_before = &g_notes[0];
 static s_noted *g_newest = &g_notes[1];
+/* In bent time (include/bent_time.h) the world has a step only every few steps of the players. This is from before its last
+   one, and its objects go the way from there evenly until its next */
+static s_noted g_world;
+static real g_world_part;
 static bool g_is_noted;      /* for this picture */
 static long g_drawn_at;      /* the game's time at the last picture */
 static real g_drawn_part;    /* and the way it showed */
@@ -289,7 +294,10 @@ void port_poses_note(void)
 	g_is_noted = port_frame_rate() > 30 && !game_mode_uses_network() && g_object_headers && g_first_person_users;
 	/* in a pause, and after the world was put to another time, there is nothing to go between */
 	if (!g_is_noted || game_time_is_paused() || now != g_drawn_at)
+	{
 		g_before->time = NONE;
+		g_world.time = NONE;
+	}
 	if (!g_is_noted)
 		return;
 	note_objects(g_newest);
@@ -349,7 +357,17 @@ static void objects_begin(real part, long steps)
 			continue;
 		s_object_common_datum *object = header->object;
 		transform4x3f const *nodes = (transform4x3f const *)(g_before->nodes + before->at);
-		if (object->node_matrices_size != before->bytes || !memcmp(nodes, object_nodes(object), before->bytes) ||
+		s_object_place const *from = before;
+		real way = part;
+		if (g_world.time != NONE && bent_time_is_of_world((header->identifier << 16) | slot))
+		{
+			from = &g_world.objects[slot];
+			if (slot >= g_world.object_count || from->identifier != before->identifier || from->bytes != before->bytes)
+				continue;
+			nodes = (transform4x3f const *)(g_world.nodes + from->at);
+			way = g_world_part;
+		}
+		if (way >= 1.0f || object->node_matrices_size != before->bytes || !memcmp(nodes, object_nodes(object), before->bytes) ||
 			was_moved_away(nodes, object, steps))
 			continue;
 		s_object_own *own = &g_objects[slot];
@@ -357,10 +375,10 @@ static void objects_begin(real part, long steps)
 		own->position = object->position;
 		own->bounds_center = object->bounds_center;
 		own->world_bounding_sphere_center = object->world_bounding_sphere_center;
-		nodes_between(nodes, object_nodes(object), part, before->bytes / (long)sizeof(transform4x3f));
-		point_between(before->position, own->position, part, &object->position);
-		point_between(before->bounds_center, own->bounds_center, part, &object->bounds_center);
-		point_between(before->world_bounding_sphere_center, own->world_bounding_sphere_center, part,
+		nodes_between(nodes, object_nodes(object), way, before->bytes / (long)sizeof(transform4x3f));
+		point_between(from->position, own->position, way, &object->position);
+		point_between(from->bounds_center, own->bounds_center, way, &object->bounds_center);
+		point_between(from->world_bounding_sphere_center, own->world_bounding_sphere_center, way,
 			&object->world_bounding_sphere_center);
 		memcpy(g_between + before->at, object_nodes(object), before->bytes);
 		own->unfinished = is_unfinished(object);
@@ -741,11 +759,16 @@ void port_poses_begin(void)
 	}
 	long const steps = now - g_before->time;
 	real const part = part_of_way(steps, stepped);
-	if (part < 1.0f)
-	{
+	/* the world's own way, while it is slower than the players */
+	if (bent_time_world_rate() >= 1.0f)
+		g_world.time = NONE;
+	else if (stepped && g_before->time != NONE && bent_time_ticks_since_world() < steps)
+		g_world = *g_before;
+	g_world_part = bent_time_world_part(part);
+	if (g_before->time != NONE && (part < 1.0f || g_world.time != NONE))
 		objects_begin(part, steps);
+	if (part < 1.0f)
 		weapons_begin(part);
-	}
 	cameras_begin(part, stepped);
 	port_fades_begin(stepped);
 	g_drawn_at = now;

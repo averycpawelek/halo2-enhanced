@@ -4,6 +4,10 @@
 // the island skips the solver and integrates each body's motion directly.
 #include "havok_timer_marks.h"
 #include "havok_island_step.h"
+#include "port_differences.h"
+#if GAME_BUILD
+#include "bent_time.h"
+#endif
 
 struct s_havok_island_step_input
 {
@@ -67,6 +71,7 @@ void c_havok_island_integrator::havok_island_integrate(s_havok_island_step_input
 		havok_timer_try_append("TtIntegrate");
 		for (int i = body_count - 1; i >= 0; i--)
 		{
+			PORT_CONTINUE_IF(bent_time_holds_body(bodies[i]));
 			c_havok_integrated_motion *motion = bodies[i]->motion;
 			motion->apply_accumulated(step->step_timing, world->gravity);
 			motion->integrate(step->step_timing);

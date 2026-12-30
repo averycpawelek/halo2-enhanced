@@ -45,6 +45,7 @@ static s_cheat_row const g_rows[] =
 	{ "Invincibility", "Nothing hurts you. A bottomless pit puts you back where you last stood." },
 	{ "Unlimited Ammo", "Fire without reloading. Grenades and batteries are not used up either." },
 	{ "Flying", "Jump to take off, then fly where you look. Hold jump to rise and crouch to sink." },
+	{ "Time Powers", "D-pad right stops the world and lets it go on. D-pad left slows it down." },
 	{ "Give Weapon", "Choose a weapon of this level." },
 	{ "Envy Skull", "The flashlight button makes you invisible for a while." },
 	{ "Birthday Skull", "Grunt Birthday Party: a headshot sets off a grenade." },
