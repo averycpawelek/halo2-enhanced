@@ -65,6 +65,7 @@
 #include "render_pass_states.h"
 #include "vertex_inputs.h"
 #include "frame_rate_poses.h"
+#include "bent_time.h"
 
 void __stdcall biped_apply_damage_impulse(long biped_object_index, vector3f const *impulse); /* bipeds.cpp */
 void camera_install_update_callback(long index, void *proc, bool use_defaults);              /* camera_modes.cpp */
@@ -822,8 +823,15 @@ void watch_place(s_watch *watch)
 	if (watch->place_time == now())
 		return;
 	watch->place_time = now();
-	watch->place[0] = watch->place[1];
 	s_object_common_datum const *object = object_get(watch->object_index);
+	/* In bent time the pictures go on along the object's last step until its next one, and so does the camera */
+	if (object && bent_time_holds(watch->object_index))
+	{
+		point3f const &place = OBJECT_DATUM_AT(object_get_root(watch->object_index))->bounds_center;
+		if (place.x == watch->place[1].x && place.y == watch->place[1].y && place.z == watch->place[1].z)
+			return;
+	}
+	watch->place[0] = watch->place[1];
 	if (!object)
 	{
 		vector3f_assign(&watch->velocity, 0.0f, 0.0f, 0.0f);

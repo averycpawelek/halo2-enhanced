@@ -19,6 +19,7 @@ enum e_cheat
 	_cheat_windblast,
 	_cheat_blink,
 	_cheat_watch,
+	_cheat_time_powers, /* bent_time.h */
 
 	k_cheat_count
 };

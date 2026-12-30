@@ -14,6 +14,10 @@
 #include "havok_world_post_simulation.h"
 #include "game_subsystem_callbacks.h"
 #include "havok_constraint_manager.h"
+#include "port_differences.h"
+#if GAME_BUILD
+#include "bent_time.h"
+#endif
 
 // c_havok_world_stepper, hkWorld, c_havok_island_merger, c_havok_world_constraint_removal_view and the world types
 // of the event headers are all one object, the physics world. Each declares the part that one group of functions uses.
@@ -156,7 +160,8 @@ void c_havok_world_stepper::havok_world_integrate_islands(s_havok_step_timing co
 	for (int i = island_count - 1; i >= 0; i--)
 	{
 		c_havok_island_collision_detection *island = active_islands[i];
-		if (!(can_deactivate_islands &&
+		// Held bodies would pass for ones that have come to rest.
+		if (!(PORT_AND_FIRST(bent_time_world_ticks()) can_deactivate_islands &&
 			((c_havok_island_deactivation_timers *)island)->havok_island_can_deactivate(&description_->delta_time).value))
 		{
 			((c_havok_island_integrator *)island)->havok_island_integrate((s_havok_island_step_input *)&input);

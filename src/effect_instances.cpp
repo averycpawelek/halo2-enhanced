@@ -93,6 +93,9 @@
 #include "object_attachment.h"
 #include "particle_tag_interface.h"
 #include "port_differences.h"
+#if GAME_BUILD
+#include "bent_time.h"
+#endif
 
 enum
 {
@@ -3098,6 +3101,8 @@ void effects_advance_tick(void)
 
 	while (effect_index != NONE)
 	{
+		PORT_IF(!bent_time_holds_effect(DATUM(g_effects, s_effect_datum, effect_index)->object_index,
+			DATUM(g_effects, s_effect_datum, effect_index)->weapon_view_index))
 		if (!effect_update_from_object(effect_index) && !effect_hide_or_end_unseen(effect_index))
 		{
 			// The reference keeps the deletion result separate for the original compiler.

@@ -13,6 +13,10 @@
 #include "havok_solver_dispatch.h"
 #include <string.h>
 #include "havok_stack_arrays.h"
+#include "port_differences.h"
+#if GAME_BUILD
+#include "bent_time.h"
+#endif
 
 #define k_entity_motion_offset 0x3c
 #define k_inverse_iteration_count_offset 0x20
@@ -53,6 +57,38 @@ static __forceinline c_havok_keyframed_motion *havok_solver_get_entity_motion(vo
 {
 	return *(c_havok_keyframed_motion *const *)((char const *)entity + k_entity_motion_offset);
 }
+
+#if GAME_BUILD
+/* The record of a body that nothing moves, for one that is held (include/bent_time.h). Its result is passed over. */
+static char *havok_solver_write_held(char *body)
+{
+	memset(body, 0, sizeof(s_havok_motion_output));
+	((s_havok_motion_output *)body)->kind = k_havok_solver_body_kind;
+	return body + sizeof(s_havok_motion_output);
+}
+
+/* Without a row there is nothing to solve, and the solver would read past the end of its list. Each body then goes on at
+   its own velocity: its record gets the sums that the solver would leave. */
+static void havok_solver_keep_velocities(char *records, float inverse_iteration_count)
+{
+	__m128 const count = _mm_set1_ps(1.0f / inverse_iteration_count);
+	for (s_havok_solver_velocity_accumulator *body = (s_havok_solver_velocity_accumulator *)records;
+		body->kind == k_havok_solver_body_kind; ++body)
+	{
+		body->accumulated_linear = _mm_mul_ps(body->linear, count);
+		body->accumulated_angular = _mm_mul_ps(body->angular, count);
+	}
+}
+
+/* Two bodies that nothing moves have no answer for the solver: it would divide by no mass at all. */
+static bool havok_solver_holds_both(void const *a, void const *b)
+{
+	bool const held_a = bent_time_holds_body(a);
+	bool const held_b = bent_time_holds_body(b);
+	return (held_a || held_b) && (held_a || havok_solver_get_entity_motion(a)->inverse_mass == 0.0f) &&
+		(held_b || havok_solver_get_entity_motion(b)->inverse_mass == 0.0f);
+}
+#endif
 
 // A block of size bytes, rounded up to 16, from the top of the allocator's stack, or from a new page when too little is
 // left there. The free size is read after the rounding, to match the original's code.
@@ -172,18 +208,21 @@ void __cdecl havok_island_solve_constraints(void *step_10, void *step_20, void *
 		c_havok_keyframed_motion *motion = havok_solver_get_entity_motion(*entity);
 		long offset = body - base;
 		if (motion->solver_body_offset != offset) motion->solver_body_offset = offset;
+		PORT_IF(bent_time_holds_body(*entity)) PORT_ONLY(body = havok_solver_write_held(body); else)
 		body = motion->export_state((long)step_10, (long)world_info, (s_havok_motion_output *)body);
 	}
 	*body = 3;
 	char *limit = term_limit;
 	c_havok_constraint **constraint = (c_havok_constraint **)field_58;
 	c_havok_constraint **constraint_end = constraint + field_5c;
+	PORT_ONLY(bool has_rows;)
 	{
 	s_havok_solver_output_cursors output;
 	output.terms = (__m128 *)terms;
 	output.operations = (unsigned long *)operations;
 	for (; constraint < constraint_end; ++constraint)
 	{
+		PORT_CONTINUE_IF(havok_solver_holds_both((*constraint)->body_a, (*constraint)->body_b));
 		void **pair = (void **)step_50;
 		c_havok_keyframed_motion *second = havok_solver_get_entity_motion((*constraint)->body_b);
 		pair[0] = base + havok_solver_get_entity_motion((*constraint)->body_a)->solver_body_offset;
@@ -196,9 +235,11 @@ void __cdecl havok_island_solve_constraints(void *step_10, void *step_20, void *
 		(*constraint)->build((s_havok_solver_input *)step_50, (s_havok_solver_output *)&output);
 	}
 	*output.operations = 0x400;
+	PORT_ONLY(has_rows = output.operations != (unsigned long *)operations;)
 	}
 	for (long i = 0; i < sizes->result_count; ++i) ((float *)results)[i] = 0;
-	long success = havok_solver_execute_constraints((s_havok_solver_step *)step_20,
+	PORT_IF(!has_rows) PORT_ONLY(havok_solver_keep_velocities(base, *(float *)((char *)step_20 + k_inverse_iteration_count_offset));)
+	long success = PORT_ONLY(!has_rows ? 1 :) havok_solver_execute_constraints((s_havok_solver_step *)step_20,
 		(unsigned char *)operations, (s_havok_solver_velocity_accumulator *)base, (float *)results);
 	if (g_havok_timing_buffer_cursor < g_havok_timing_buffer_limit)
 	{
@@ -212,6 +253,7 @@ void __cdecl havok_island_solve_constraints(void *step_10, void *step_20, void *
 		float mode = *(float *)((char *)step_20 + 0x20);
 		body = base + 0x80;
 		for (entity = (void **)islands; entity < entity_end; ++entity)
+			PORT_IF(bent_time_holds_body(*entity)) PORT_ONLY(body += sizeof(s_havok_motion_output); else)
 			body = havok_solver_get_entity_motion(*entity)->integrate_output((s_havok_motion_step *)step_10,
 				mode, (s_havok_motion_output *)body);
 	}

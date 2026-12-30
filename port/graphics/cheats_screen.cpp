@@ -49,6 +49,7 @@ static s_cheat_row const g_rows[] =
 	{ "Windblast", "D-pad up throws enemies, vehicles and loose weapons away from you. Blasts add up." },
 	{ "Blink", "D-pad down takes you where you look, up to 18 metres away." },
 	{ "Watch", "The Back button follows what you launched. Look around with the stick. Press again to return." },
+	{ "Time Powers", "D-pad right stops the world and lets it go on. D-pad left slows it down." },
 	{ "Give Weapon", "Choose a weapon of this level." },
 	{ "Envy Skull", "The flashlight button makes you invisible for a while." },
 	{ "Birthday Skull", "Grunt Birthday Party: a headshot sets off a grenade." },
