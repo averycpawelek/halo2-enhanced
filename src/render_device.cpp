@@ -6538,6 +6538,8 @@ extern long g_first_person_geometry_count, g_first_person_light_count;
 
 __declspec(noinline) void *visible_geometry_get_section_data(short index, bool instance, bool load);
 s_index_cache_storage g_first_person_light_cache;
+PORT_ONLY(s_first_person_light_look g_first_person_light_looks[k_first_person_light_first_block + k_first_person_light_limit]
+	[k_first_person_geometry_limit];)
 
 // Queues the visible parts of marked entries in one depth group, each with its material. depth_group_index is
 // k_no_depth_group for the entries outside any group. With group 0 the entries are the view's, otherwise those of
@@ -6571,6 +6573,12 @@ void __stdcall visible_entries_queue_marked_parts(long group, dword selection_ma
 				if (count < k_first_person_geometry_limit)
 				{
 					g_first_person_light_cache.records.blocks[g_first_person_light_count].entries[count] = *entry;
+#if GAME_BUILD
+					s_first_person_light_look *look = &g_first_person_light_looks[g_first_person_light_count][count];
+					byte const replacement = g_visible_geometry.list.material_indices[(short)index];
+					look->weight = g_visible_geometry.list.weights[index];
+					look->material = replacement != k_no_replacement_material ? g_visible_geometry.list.materials[replacement] : NONE;
+#endif
 					++g_first_person_light_cache.records.blocks[g_first_person_light_count].count;
 				}
 			}

@@ -69,6 +69,9 @@
 #include "render_sky_reflection.h"
 #include "texture_creation.h"
 #include "vector_magnitudes.h"
+#include "game_notes.h"
+#include "port_differences.h"
+#include "map_tags_and_load_progress.h"
 #include "port_differences.h"
 
 enum
@@ -1278,6 +1281,38 @@ enum
 #define k_visible_part_entry_bits 16
 #define k_visible_part_weight_shift 24
 
+#if GAME_BUILD
+/* The console draws a part with whatever tag it gets, and one that is no shader stops the game. The log names the first
+   such part, so that its cause can be found. */
+static void note_part_without_shader(s_visible_geometry_entry const *entry, long index, long part_index, long group,
+	long own_material, long material)
+{
+	static char text[] = "a part to draw has no shader and is left out: material ........ (its own is ........), model ........, "
+		"flags ........, entry ........ of ........, part ........, queue ........";
+	static bool written;
+	long const numbers[] = { material, own_material, entry->tag, (long)entry->render_flags, index,
+		g_visible_geometry.list.previous, part_index, group };
+	if (written)
+		return;
+	written = true;
+	char *place = text;
+	for (long i = 0; i < NUMBEROF(numbers); i++)
+	{
+		while (*place != '.')
+			place++;
+		for (long shift = 28; shift >= 0; shift -= 4)
+			*place++ = "0123456789abcdef"[((dword)numbers[i] >> shift) & 0xf];
+	}
+	port_game_note(text);
+}
+
+static bool tag_is_shader(long tag)
+{
+	return (tag & k_tag_index_mask) < cache_file_globals.tags->instance_count &&
+		g_tag_instances[tag & k_tag_index_mask].group_tag == _tag_code_shader;
+}
+#endif
+
 // Queues a visible part for the view, where its transparent stage gets an item of its own unless force is set,
 // or for a light, where it can be both a receiver and a caster. _render_queue_lit_only excludes casters.
 // The weight is a quarter of the size on the screen, before the priority and detail scales apply. The handle packs it
@@ -1299,6 +1334,13 @@ void render_queue_add_visible_part(long index, long part_index, long group, byte
 	long material = material_override;
 	if (material == NONE)
 		material = context->material;
+#if GAME_BUILD
+	if (!tag_is_shader(material) || !tag_is_shader(context->material))
+	{
+		note_part_without_shader(entry, index, part_index, group, context->material, material);
+		return;
+	}
+#endif
 	s_material_shader const *definition = material_get_shader(material);
 	long pass;
 	material_choose_detail_pass(material_shader_get_detail_level(definition), material, priority, &pass);

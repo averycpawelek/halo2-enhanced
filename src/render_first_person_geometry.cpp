@@ -10,6 +10,8 @@
 #include "object_datum.h"
 #include "render_state_cache.h"
 #include "visible_geometry_list.h"
+#include "game_notes.h"
+#include "port_differences.h"
 
 #include "base_definitions.h"
 #include "visibility_query_record.h"
@@ -119,6 +121,14 @@ void first_person_geometry_queue_lit(long cache_index, long mode)
 	if (FIRST_PERSON_LIGHT_BLOCK(cache_index).count > 0)
 	{
 		long first = g_visible_geometry.list.current = g_visible_geometry.list.previous;
+#if GAME_BUILD
+		// The console copies past the end of a full list. Many shots in view fill it.
+		if (FIRST_PERSON_LIGHT_BLOCK(cache_index).count > k_visible_entry_limit - first)
+		{
+			port_game_note("the list of visible geometry is full: a light leaves out parts of the weapon in hand");
+			FIRST_PERSON_LIGHT_BLOCK(cache_index).count = (short)(k_visible_entry_limit - first);
+		}
+#endif
 		memcpy(g_visible_geometry.visible_geometry_entries + g_visible_geometry.list.current,
 			FIRST_PERSON_LIGHT_BLOCK(cache_index).entries,
 			FIRST_PERSON_LIGHT_BLOCK(cache_index).count * sizeof(s_visible_geometry_entry));
@@ -142,12 +152,15 @@ void first_person_geometry_queue_lit(long cache_index, long mode)
 					VISIBLE_ENTRY_OPACITY(entry) > 0 &&
 					(entry->flags & k_visible_entry_depth_group_mask) == k_visible_entry_depth_group_mask)
 				{
+					PORT_SET(g_visible_geometry.list.weights[index],
+						g_first_person_light_looks[cache_index + (long)k_first_person_light_first_block][n].weight);
 					byte weight = g_visible_geometry.list.weights[index];
 					long region_index = VISIBLE_ENTRY_REGION(entry->flags);
 					byte material_index = g_visible_geometry.list.material_indices[(short)index];
 					long material = NONE;
 					if (material_index != k_no_replacement_material)
 						material = g_visible_geometry.list.materials[material_index];
+					PORT_SET(material, g_first_person_light_looks[cache_index + (long)k_first_person_light_first_block][n].material);
 					s_draw_geometry *geometry = (s_draw_geometry *)visible_geometry_get_section_data(
 						(short)index, (bool)((entry->render_flags >> _visible_entry_is_instance_bit) & 1), false);
 					if (geometry)
