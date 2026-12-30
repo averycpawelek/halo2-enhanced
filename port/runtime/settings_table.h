@@ -178,7 +178,7 @@ ROW("how many times as far away as on the console objects fade out; they keep th
 SETTING("HALO2_PORT_DRAW_DISTANCE", "1..8", "1")
 ROW("`1`: the campaign's list has every level from the start; the profile's progress stays as it is. `0`: the levels up to the one after the last finished, as on the console")
 SETTING("HALO2_PORT_ALL_LEVELS", "0|1", "1")
-ROW("`1`: the pause menu of the campaign has a row that opens a list of cheats: no damage, unlimited ammunition, flying, the level's weapons and the game's skulls. All are off at each start")
+ROW("`1`: the pause menu of the campaign has a row that opens a list of cheats: no damage, unlimited ammunition, flying, the level's weapons, the game's skulls and four powers with a button each: a grapple hook, a blast of wind, a short teleport and a camera that follows what was thrown. All are off at each start")
 SETTING("HALO2_PORT_CHEATS", "0|1", "0")
 ROW("how many threads make the shadows of `HALO2_PORT_STENCIL_SHADOWS`; `0`: the game's own thread does (unset: half the processors, 8 at most)")
 SETTING("HALO2_PORT_SHADOW_THREADS", "0..8", "")

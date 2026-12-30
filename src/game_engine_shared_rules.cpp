@@ -35,6 +35,7 @@
 #include "game_state_memory.h"
 #include "globals.h"
 #include "cheats.h"
+#include "player_powers.h"
 #include "port_differences.h"
 #include "game_engine_interface.h"
 #include "game_engine_shared_rules.h"
@@ -2028,6 +2029,7 @@ long game_engine_find_swappable_weapon(long tag_index)
 // @retail 0x1595d0
 void game_engine_render_world_for_player(void)
 {
+	PORT_ONLY(player_powers_draw_ropes();)
 	if (g_render_view_storage.view_context.local_user != NONE)
 	{
 		long player_index = g_local_player_assignments->entries[g_render_view_storage.view_context.local_user];

@@ -93,6 +93,7 @@ The tests compare the two paths pixel for pixel.
 | `blank_wait.cpp` | the game's own wait for the display. The console's is a loop that keeps the processor busy for most of a picture; here the thread sleeps until the same blank |
 | `held_frames.cpp` | the game's own turn of drawing and showing a picture. With `HALO2_PORT_QUICK_CUTS` the pictures it does not show after a cut are drawn one after the other |
 | `field_of_view.cpp`, `field_of_view_row.cpp`, `graphics_view.c` | `HALO2_PORT_FIELD_OF_VIEW`: a wider view for the drawing of a picture alone, its row in the campaign's pause menu, and its value from game to game |
+| `player_powers.cpp` | the cheats that have a button: a grapple hook with its rope, a windblast, a blink, and a camera that follows what was launched |
 | `graphics_stencil_shadows.c`, `stencil_shadows.cpp`, `stencil_shadow_objects.cpp` | `HALO2_PORT_STENCIL_SHADOWS`: shadows as volumes counted in the stencil (the first explains how); where the game's own passes hand over to them; which objects cast one |
 | `frame_rate.cpp` | `HALO2_PORT_FRAME_RATE`: how much time each picture gets, with 30, 60 or 120 a second |
 | `frame_rate_controls.cpp` | with 60 or 120, hands each press to the world's next step and keeps the controls' speeds |

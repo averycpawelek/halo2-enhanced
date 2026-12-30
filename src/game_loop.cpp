@@ -66,6 +66,8 @@
 #include "bitset.h"
 #include "cutscene_camera_motion.h"
 #include "ai.h"
+#include "port_differences.h"
+#include "player_powers.h"
 #include "cutscene_points.h"
 
 enum
@@ -168,6 +170,7 @@ static __forceinline void game_loop_tick_update(s_simulation_block_data *block)
 {
 	// Apply player input before AI and scripts decide what to do.
 	players_update_spawns_and_actions((byte const *)block);
+	PORT_ONLY(player_powers_tick();)
 	game_random_seed_stir((s_game_input_view const *)block);
 	ai_run_tick();
 	recorded_animation_update();
@@ -632,6 +635,18 @@ void game_clusters_update(void)
 		dword *active = g_current_game->active_clusters;
 		bitset_or(active, bsp->cluster_visibility + CLUSTER_MASK_WORDS(bsp->cluster_count) * cluster, active, bsp->cluster_count);
 	}
+#if GAME_BUILD
+	// What a player's camera follows goes on outside the players' views.
+	for (long user = 0; user < (long)k_local_player_limit; user++)
+	{
+		short watched = player_powers_watched_cluster(user);
+		if (watched != NONE && watched < bsp->cluster_count)
+		{
+			dword *active = g_current_game->active_clusters;
+			bitset_or(active, bsp->cluster_visibility + CLUSTER_MASK_WORDS(bsp->cluster_count) * watched, active, bsp->cluster_count);
+		}
+	}
+#endif
 
 	// Notify subsystems only about masks that changed.
 	if (memcmp(old_visible, g_current_game->visible_clusters, sizeof(old_visible)))

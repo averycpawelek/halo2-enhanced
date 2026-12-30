@@ -684,6 +684,9 @@ static void test_cheats()
 	TEST_CHECK("port_cheat_weapon", "one is chosen for its controller alone", port_cheat_weapon(1) == (long)0xe1740000 && port_cheat_weapon(0) == NONE && port_cheat_weapon(4) == NONE);
 	port_cheat_weapon_choose(1, NONE);
 	TEST_CHECK("port_cheat_weapon", "and taken back", port_cheat_weapon(1) == NONE);
+	port_cheat_switch(k_cheat_count - 1);
+	TEST_CHECK("port_cheat_switch", "the last one of the list has a switch too", port_cheat_on(k_cheat_count - 1));
+	port_cheat_switch(k_cheat_count - 1);
 	port_cheat_switch(k_cheat_count);
 	port_cheat_switch(NONE);
 	TEST_CHECK("port_cheat_switch", "and off again, and a number that is none does nothing", !port_cheat_on(_cheat_invincible) && !port_cheat_on(k_cheat_count) && !port_cheat_on(NONE));
