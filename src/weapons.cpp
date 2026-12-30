@@ -3273,6 +3273,27 @@ bool __stdcall weapon_take_ammunition_from_object(long weapon_index, long other_
 	return acquired;
 }
 
+#if GAME_BUILD
+/* cheats.h: whether a player controls the weapon, in the hand or in a vehicle */
+static bool weapon_is_players(long weapon_index)
+{
+	long const unit_index = weapon_find_operating_unit(weapon_index);
+	return unit_index != NONE && ((s_unit_record *)WEAPON_GET(unit_index))->controlling_player != NONE;
+}
+
+bool weapon_is_full_auto(long weapon_index)
+{
+	return g_current_game->game_type == _game_state_campaign && full_auto_tag_is(WEAPON_GET(weapon_index)->definition_index) &&
+		weapon_is_players(weapon_index);
+}
+
+/* Unlimited ammunition: the shots of the player's weapon do not heat it. */
+static bool weapon_stays_cool(long weapon_index)
+{
+	return cheat_is_active(_cheat_unlimited_ammunition) && weapon_is_players(weapon_index);
+}
+#endif
+
 // Accounts for one or more shots, applies heat and recoil and queues successful shots for
 // weapon_barrel_create_projectiles. A rejected attempt can still play a dry fire effect.
 // Excess heat can destroy the weapon even then.
@@ -3325,7 +3346,7 @@ void __stdcall weapon_barrel_take_shot(long weapon_index, short barrel_index)
 				magazine->rounds_loaded -= (short)rounds;
 			if (magazine->rounds_loaded <= 0)
 				magazine->rounds_loaded = 0;
-			else if (magazine_definition->flags & k_magazine_chamber_after_shot)
+			else if ((magazine_definition->flags & k_magazine_chamber_after_shot) PORT_AND(!weapon_is_full_auto(weapon_index)))
 				weapon_magazine_enter_reload_phase(_magazine_waiting_to_chamber, weapon_index,
 					barrel_tag->magazine_index);
 			shot_accepted = true;
@@ -3449,7 +3470,7 @@ void __stdcall weapon_barrel_take_shot(long weapon_index, short barrel_index)
 		}
 		if (unit_index != NONE && ((s_unit_header *)objects->data)[unit_index & k_object_pool_index_mask].unit->controlling_player != NONE)
 			unit_camouflage_weaken(unit_index, definition->camouflage_weakening, definition->camouflage_limit);
-		weapon->heat += BARREL_SETTING(real, barrel_tag, heat_per_shot);
+		PORT_IF(!weapon_stays_cool(weapon_index)) weapon->heat += BARREL_SETTING(real, barrel_tag, heat_per_shot);
 		if (!TEST_FIELD_BIT(((s_weapon_item_flags_view *)weapon)->is_held_by_player) &&
 			weapon->heat > definition->overheat_threshold)
 			weapon->heat = definition->overheat_threshold;
@@ -3476,7 +3497,8 @@ void __stdcall weapon_barrel_take_shot(long weapon_index, short barrel_index)
 				recoil_target = gunner_index;
 			unit_apply_weapon_recoil_damage(recoil_target, recoil_damage_index);
 		}
-		if (definition->reload_style == _reload_style_second_barrel_overheat && barrel_index == _weapon_barrel_1)
+		if (definition->reload_style == _reload_style_second_barrel_overheat && barrel_index == _weapon_barrel_1
+			PORT_AND(!weapon_stays_cool(weapon_index)))
 			weapon->fired_second_barrel = true;
 		if (unit_index != NONE)
 		{
@@ -3784,7 +3806,7 @@ bool __stdcall weapon_tick(long weapon_index)
 		{
 		// An idle trigger interprets the pull according to its behavior.
 		case _trigger_idle:
-			switch (trigger_tag->behavior)
+			switch (PORT_ONLY(weapon_is_full_auto(weapon_index) ? _trigger_behavior_automatic :) trigger_tag->behavior)
 			{
 			case _trigger_behavior_automatic:
 				if ((down || replicated_down) && TRIGGER_SHORT(trigger_tag, first_barrel_index) != NONE &&

@@ -16,6 +16,7 @@
 #include "weapon_definition.h"
 #include "bitstream_vectors.h"
 #include "items.h"
+#include "port_differences.h"
 
 // The state of one barrel: a view of s_weapon_barrel in weapons.cpp that reads state as an unsigned byte.
 // The timer counts ticks spent waiting between shot attempts in a burst. It stops at 127.
@@ -282,6 +283,8 @@ bool weapon_barrel_shot_is_due(short barrel_index, long object_index, bool *can_
 
 	real shots_per_second = (barrel_definition->final_shots_per_second - barrel_definition->initial_shots_per_second)
 		* barrel->firing_level + barrel_definition->initial_shots_per_second;
+	PORT_ONLY(bool const full_auto = weapon_is_full_auto(object_index);)
+	PORT_ONLY(if (full_auto && shots_per_second < (real)k_full_auto_shots_per_second) shots_per_second = (real)k_full_auto_shots_per_second;)
 	if (shots_per_second > k_real_epsilon)
 		ticks_per_shot = (real)g_game_time_globals->ticks_per_second / shots_per_second;
 	else
@@ -319,7 +322,7 @@ bool weapon_barrel_shot_is_due(short barrel_index, long object_index, bool *can_
 		*can_end_burst = false;
 		*must_end_burst = false;
 	}
-	else if (barrel_definition->maximum_burst && barrel->burst_shot_count >= barrel_definition->maximum_burst)
+	else if (barrel_definition->maximum_burst && barrel->burst_shot_count >= barrel_definition->maximum_burst PORT_AND(!full_auto))
 	{
 		*can_end_burst = false;
 		*must_end_burst = true;
