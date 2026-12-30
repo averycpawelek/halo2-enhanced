@@ -68,6 +68,7 @@
 #include "ai.h"
 #include "port_differences.h"
 #include "player_powers.h"
+#include "spawn_enemy.h"
 #include "cutscene_points.h"
 #include "port_differences.h"
 #if GAME_BUILD
@@ -176,6 +177,7 @@ static __forceinline void game_loop_tick_update(s_simulation_block_data *block)
 	// Apply player input before AI and scripts decide what to do.
 	players_update_spawns_and_actions((byte const *)block);
 	PORT_ONLY(player_powers_tick();)
+	PORT_ONLY(spawn_enemy_tick();)
 	game_random_seed_stir((s_game_input_view const *)block);
 	PORT_IF(bent_time_world_ticks())
 	ai_run_tick();

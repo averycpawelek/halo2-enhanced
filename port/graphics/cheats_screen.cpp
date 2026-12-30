@@ -27,6 +27,7 @@
 #include "cheats.h"
 #include "cheats_screen.h"
 #include "level_weapons.h"
+#include "spawn_enemy.h"
 
 c_ui_screen *__stdcall campaign_pause_screen_create(s_screen_parameters *parameters);
 
@@ -51,6 +52,7 @@ static s_cheat_row const g_rows[] =
 	{ "Watch", "The Back button follows what you launched. Look around with the stick. Press again to return." },
 	{ "Time Powers", "D-pad right stops the world and lets it go on. D-pad left slows it down." },
 	{ "Give Weapon", "Choose a weapon of this level." },
+	{ "Spawn Enemy", "Choose an enemy of this level. It appears in front of you. While time is stopped, it waits until time goes on." },
 	{ "Envy Skull", "The flashlight button makes you invisible for a while." },
 	{ "Birthday Skull", "Grunt Birthday Party: a headshot sets off a grenade." },
 	{ "Assassin Skull", "Enemies are always camouflaged." },
@@ -68,11 +70,15 @@ static s_cheat_row const g_rows[] =
 	{ "Whuppopotamus Skull", "Enemies hear much better." },
 };
 
-enum { k_row_weapons = k_cheat_count, k_first_skull, k_row_count = k_first_skull + k_campaign_modifier_message_count,
-	k_shown_rows = 6, k_most_weapons = 24 };
+/* what a list shows */
+enum e_cheats_page { _page_cheats, _page_weapons, _page_enemies };
+
+enum { k_row_weapons = k_cheat_count, k_row_enemies, k_first_skull, k_row_count = k_first_skull + k_campaign_modifier_message_count,
+	k_shown_rows = 6, k_most_weapons = 40 };
 
 CHECK_SIZE(g_rows, k_row_count * sizeof(s_cheat_row));
 
+/* the weapons or the enemies, whichever list was opened last */
 static s_level_weapon g_weapons[k_most_weapons];
 static long g_weapon_count;
 
@@ -107,7 +113,7 @@ public:
 class c_cheats_list : public c_ui_item_list
 {
 public:
-	c_cheats_list(word user_flags, bool of_weapons);
+	c_cheats_list(word user_flags, long page);
 
 	virtual void *get_item_data() { return items; }
 	virtual long get_item_count() { return k_shown_rows; }
@@ -115,7 +121,7 @@ public:
 
 	void handle_item(s_controller_reference **controller, long *item);
 
-	bool weapons; /* the list of weapons, not the one of cheats */
+	long page; /* an e_cheats_page */
 	c_cheats_row items[k_shown_rows];
 	c_list_item_handler handler;
 };
@@ -123,7 +129,7 @@ public:
 class c_cheats_screen : public c_screen_with_menu
 {
 public:
-	c_cheats_screen(long channel, long window_slot, word user_flags, bool of_weapons);
+	c_cheats_screen(long channel, long window_slot, word user_flags, long page);
 
 	virtual void update_tree();
 	virtual bool handle_event(s_widget_event *event);
@@ -144,7 +150,7 @@ bool c_cheats_row::handle_event(s_widget_event *event)
 	{
 		c_cheats_list *const list = (c_cheats_list *)parent;
 		long const row = datum_index & k_record_pool_index_mask;
-		if (!list->weapons && row != k_row_weapons)
+		if (list->page == _page_cheats && row != k_row_weapons && row != k_row_enemies)
 		{
 			row_switch(row);
 			list->bind_item_row(this, 0);
@@ -154,12 +160,12 @@ bool c_cheats_row::handle_event(s_widget_event *event)
 	return c_pause_game_list_item::handle_event(event);
 }
 
-c_cheats_list::c_cheats_list(word user_flags, bool of_weapons) :
+c_cheats_list::c_cheats_list(word user_flags, long page) :
 	c_ui_item_list(user_flags),
-	weapons(of_weapons),
+	page(page),
 	handler(this, (list_item_method)&c_cheats_list::handle_item)
 {
-	long const count = weapons ? (g_weapon_count > 0 ? g_weapon_count : 1) : (long)k_row_count;
+	long const count = page != _page_cheats ? (g_weapon_count > 0 ? g_weapon_count : 1) : (long)k_row_count;
 	data = user_interface_data_new("cheats list", count, sizeof(s_list_item_datum));
 	record_pool_activate(data);
 	for (long i = 0; i < data->maximum_count; i++)
@@ -176,12 +182,12 @@ void c_cheats_list::bind_item_row(c_ui_widget *widget, long unused)
 	if (!label || datum == NONE)
 		return;
 	long const row = datum & k_record_pool_index_mask;
-	if (weapons)
+	if (page != _page_cheats)
 		add_letters(words, 0, k_short_ui_text_capacity, g_weapon_count > 0 ? g_weapons[row].name : "None");
 	else
 	{
 		long const length = add_letters(words, 0, k_short_ui_text_capacity, g_rows[row].name);
-		if (row != k_row_weapons)
+		if (row != k_row_weapons && row != k_row_enemies)
 			add_letters(words, length, k_short_ui_text_capacity, row_is_on(row) ? ": On" : ": Off");
 	}
 	label->widget_get_text_buffer()->set_text(words);
@@ -189,23 +195,27 @@ void c_cheats_list::bind_item_row(c_ui_widget *widget, long unused)
 
 static void open_in_window_of(c_ui_screen *screen, long controller_mask, screen_load_proc load);
 static c_ui_screen *__stdcall weapons_screen_create(s_screen_parameters *parameters);
+static c_ui_screen *__stdcall enemies_screen_create(s_screen_parameters *parameters);
 
 void c_cheats_list::handle_item(s_controller_reference **controller, long *item)
 {
 	c_ui_widget *widget = get_focused_item();
 	long const row = *item & k_record_pool_index_mask;
 	long const player = (*controller)->controller_index;
-	if (weapons)
+	if (page != _page_cheats)
 	{
 		if (row >= g_weapon_count)
 			return;
-		port_cheat_weapon_choose(player, g_weapons[row].tag);
+		if (page == _page_weapons)
+			port_cheat_weapon_choose(player, g_weapons[row].tag);
+		else
+			spawn_enemy_choose(player, g_weapons[row].tag);
 		get_screen()->start_animation(_widget_animation_close);
 		return;
 	}
-	if (row == k_row_weapons)
+	if (row == k_row_weapons || row == k_row_enemies)
 	{
-		open_in_window_of(get_screen(), 1 << player, weapons_screen_create);
+		open_in_window_of(get_screen(), 1 << player, row == k_row_weapons ? weapons_screen_create : enemies_screen_create);
 		return;
 	}
 	row_switch(row);
@@ -225,23 +235,30 @@ static void open_in_window_of(c_ui_screen *screen, long controller_mask, screen_
 	parameters.load(&parameters);
 }
 
-static c_ui_screen *__stdcall cheats_screen_create(s_screen_parameters *parameters)
+static c_ui_screen *page_create(s_screen_parameters *parameters, long page)
 {
-	c_cheats_screen *screen = new c_cheats_screen(parameters->channel, parameters->window_slot, parameters->user_flags, false);
+	c_cheats_screen *screen = new c_cheats_screen(parameters->channel, parameters->window_slot, parameters->user_flags, page);
 
 	screen->is_heap_allocated = true;
 	screen->screen_queue_in_window(parameters);
 	return screen;
 }
 
+static c_ui_screen *__stdcall cheats_screen_create(s_screen_parameters *parameters)
+{
+	return page_create(parameters, _page_cheats);
+}
+
 static c_ui_screen *__stdcall weapons_screen_create(s_screen_parameters *parameters)
 {
 	g_weapon_count = level_weapons_list(g_weapons, k_most_weapons);
-	c_cheats_screen *screen = new c_cheats_screen(parameters->channel, parameters->window_slot, parameters->user_flags, true);
+	return page_create(parameters, _page_weapons);
+}
 
-	screen->is_heap_allocated = true;
-	screen->screen_queue_in_window(parameters);
-	return screen;
+static c_ui_screen *__stdcall enemies_screen_create(s_screen_parameters *parameters)
+{
+	g_weapon_count = level_enemies_list(g_weapons, k_most_weapons);
+	return page_create(parameters, _page_enemies);
 }
 
 void cheats_screen_open(c_ui_screen *screen, long controller_mask)
@@ -249,22 +266,23 @@ void cheats_screen_open(c_ui_screen *screen, long controller_mask)
 	open_in_window_of(screen, controller_mask, cheats_screen_create);
 }
 
-c_cheats_screen::c_cheats_screen(long channel, long window_slot, word user_flags, bool of_weapons) :
+c_cheats_screen::c_cheats_screen(long channel, long window_slot, word user_flags, long page) :
 	c_screen_with_menu(_screen_campaign_paused, channel, window_slot, user_flags, &list),
-	list(user_flags, of_weapons)
+	list(user_flags, page)
 {
 }
 
 screen_load_proc c_cheats_screen::get_load_proc()
 {
-	return list.weapons ? weapons_screen_create : cheats_screen_create;
+	return list.page == _page_weapons ? weapons_screen_create :
+		list.page == _page_enemies ? enemies_screen_create : cheats_screen_create;
 }
 
 bool c_cheats_screen::handle_event(s_widget_event *event)
 {
 	if (event->type == _widget_event_button && (event->param == _gamepad_button_back || event->param == _gamepad_button_b))
 	{
-		open_in_window_of(this, 1 << get_controller_index(), list.weapons ? cheats_screen_create : campaign_pause_screen_create);
+		open_in_window_of(this, 1 << get_controller_index(), list.page != _page_cheats ? cheats_screen_create : campaign_pause_screen_create);
 		return true;
 	}
 	return c_ui_screen::handle_event(event);
@@ -281,7 +299,7 @@ void c_cheats_screen::load(void *parameters)
 	c_screen_with_menu::load(parameters);
 	if (definition)
 		definition->item_count = rows;
-	set_label(&title, list.weapons ? "WEAPONS" : "CHEATS");
+	set_label(&title, list.page == _page_weapons ? "WEAPONS" : list.page == _page_enemies ? "ENEMIES" : "CHEATS");
 	set_label(find_child(_ui_widget_label, _pause_label_heading, false), "WHAT IT DOES:");
 }
 
@@ -308,7 +326,10 @@ void c_cheats_screen::update_tree()
 	if (!shown)
 		return;
 	text.text[0] = 0;
-	if (list.weapons)
+	if (list.page == _page_enemies)
+		add_letters(text.text, 0, k_ui_text_capacity, g_weapon_count > 0 ?
+			"A puts the enemy in front of you, armed as in this level." : "This level has no enemies to give.");
+	else if (list.page == _page_weapons)
 		add_letters(text.text, 0, k_ui_text_capacity, g_weapon_count > 0 ?
 			"A gives you the weapon. If you carry two already, it replaces the one you hold." : "This level has no weapons to give.");
 	else if (datum != NONE)
