@@ -398,6 +398,8 @@ void draw_distance_apply()
 }
 }
 
+static void full_auto_apply();
+
 extern "C" char const port_link_replaces_cache_file_queue_location_read = 1;
 
 /* The game's own (src/cache_file_reads.cpp), with the changes made before it: by then a map's tags have arrived. */
@@ -407,6 +409,7 @@ long cache_file_queue_location_read(dword location, long size, void *buffer, dwo
 	bolt_lights_apply();
 	map_lights_apply();
 	draw_distance_apply();
+	full_auto_apply();
 
 	HANDLE file = g_cache_file_table.files[g_cache_file_table.current].handle;
 	/* the top two bits name the file: none, or a map that this one draws on */
@@ -550,6 +553,79 @@ static long level_tags_list(s_weapon_name const *wanted, long wanted_count, dwor
 long level_weapons_list(s_level_weapon *weapons, long capacity)
 {
 	return level_tags_list(g_weapon_names, sizeof(g_weapon_names) / sizeof(g_weapon_names[0]), 'weap', weapons, capacity);
+}
+
+/* ---- full auto (cheats.h) ---- */
+
+enum { k_weapon_names = sizeof(g_weapon_names) / sizeof(g_weapon_names[0]) };
+static bool g_full_auto[k_weapon_names];
+/* the tags of the switched weapons in the map of this name */
+static long g_full_auto_tags[k_weapon_names];
+static long g_full_auto_count;
+static char g_full_auto_map[32];
+
+static void full_auto_tags_find()
+{
+	s_level_weapon weapons[k_weapon_names];
+	long const count = level_weapons_list(weapons, k_weapon_names);
+	long found = 0;
+	for (long i = 0; i < count; i++)
+		if (full_auto_is_on(weapons[i].name))
+			g_full_auto_tags[found++] = weapons[i].tag;
+	g_full_auto_count = found;
+	strncpy(g_full_auto_map, cache_file_globals.header.name, sizeof(g_full_auto_map));
+}
+
+/* a new map: the same weapons under their new tags */
+static void full_auto_apply()
+{
+	bool any = false;
+	for (long n = 0; n < k_weapon_names; n++)
+		any |= g_full_auto[n];
+	if (any && cache_file_globals.loaded && g_tag_instances && cache_file_globals.tags &&
+		strncmp(g_full_auto_map, cache_file_globals.header.name, sizeof(g_full_auto_map)))
+		full_auto_tags_find();
+}
+
+bool full_auto_is_on(char const *name)
+{
+	bool all = true;
+	for (long n = 0; n < k_weapon_names; n++)
+		if (!name)
+			all &= g_full_auto[n];
+		else if (g_weapon_names[n].name == name)
+			return g_full_auto[n];
+	return !name && all;
+}
+
+void full_auto_switch(char const *name)
+{
+	bool const on = !full_auto_is_on(name);
+	for (long n = 0; n < k_weapon_names; n++)
+		if (!name || g_weapon_names[n].name == name)
+			g_full_auto[n] = on;
+	full_auto_tags_find();
+}
+
+long full_auto_weapons_list(s_level_weapon *weapons, long capacity)
+{
+	long const count = level_weapons_list(weapons, capacity);
+	long kept = 0;
+	for (long i = 0; i < count; i++)
+	{
+		s_weapon_definition const *const weapon = (s_weapon_definition const *)g_tag_instances[weapons[i].tag & 0xffff].bytes;
+		if (weapon && !weapon->is_melee_weapon)
+			weapons[kept++] = weapons[i];
+	}
+	return kept;
+}
+
+bool __cdecl full_auto_tag_is(long weapon_tag)
+{
+	for (long i = 0; i < g_full_auto_count; i++)
+		if (g_full_auto_tags[i] == weapon_tag)
+			return true;
+	return false;
 }
 
 long level_enemies_list(s_level_weapon *enemies, long capacity)

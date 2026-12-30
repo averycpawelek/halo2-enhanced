@@ -37,6 +37,8 @@ extern "C" void __cdecl port_cheat_weapon_choose(long controller, long tag) PORT
    starts, NONE for every other weapon, and whether this damage is that effect's. */
 long __cdecl hammer_blast_effect(long weapon_tag);
 bool __cdecl hammer_blast_is(long damage_tag);
+/* Whether the player switched this weapon of the level to full auto (port/graphics/tag_changes.cpp). */
+bool __cdecl full_auto_tag_is(long weapon_tag);
 #else
 inline long port_cheats_offered(void) { return 0; }
 inline long port_cheat_on(long cheat) { return 0; }
@@ -45,6 +47,7 @@ inline long port_cheat_weapon(long controller) { return NONE; }
 inline void port_cheat_weapon_choose(long controller, long tag) {}
 inline long hammer_blast_effect(long weapon_tag) { return NONE; }
 inline bool hammer_blast_is(long damage_tag) { return false; }
+inline bool full_auto_tag_is(long weapon_tag) { return false; }
 #endif
 
 /* A render model of the port's own (port/graphics/tag_changes.cpp) can stand off the part of the hands that carries it.

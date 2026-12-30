@@ -37,4 +37,11 @@ bool __fastcall weapon_barrel_shot_is_due(short barrel_index, long object_index,
    states or past the last trigger. trigger_index must be nonnegative. */
 real __fastcall weapon_trigger_get_charge_fraction(long object_index, short trigger_index);
 
+#if GAME_BUILD
+/* Tells whether the player who controls the weapon switched it to full auto (cheats.h, weapons.cpp). It then fires for as
+   long as the trigger is held, at the SMG's rate or its own if that is higher. */
+bool __fastcall weapon_is_full_auto(long object_index);
+enum { k_full_auto_shots_per_second = 15 };
+#endif
+
 #endif
