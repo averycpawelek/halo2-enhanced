@@ -461,6 +461,46 @@ static s_weapon_name const g_weapon_names[] =
 	{ "\\big_needler_handheld", "Turret Gun" },
 };
 
+/* the ends of the names of the enemies' characters. Allies, bosses with a scene of their own and what cannot fight are left out */
+static s_weapon_name const g_enemy_names[] =
+{
+	{ "\\grunt", "Grunt" },
+	{ "\\grunt_major", "Grunt Major" },
+	{ "\\grunt_heavy", "Heavy Grunt" },
+	{ "\\grunt_ultra", "Grunt Ultra" },
+	{ "\\grunt_specops", "Spec Ops Grunt" },
+	{ "\\jackal", "Jackal" },
+	{ "\\jackal_major", "Jackal Major" },
+	{ "\\jackal_sniper", "Jackal Sniper" },
+	{ "\\bugger", "Drone" },
+	{ "\\elite", "Elite" },
+	{ "\\elite_major", "Elite Major" },
+	{ "\\elite_ultra", "Elite Ultra" },
+	{ "\\elite_stealth", "Stealth Elite" },
+	{ "\\elite_ranger", "Elite Ranger" },
+	{ "\\elite_specops", "Spec Ops Elite" },
+	{ "\\elite_honor_guard", "Honor Guard" },
+	{ "\\elite_councilor", "Elite Councilor" },
+	{ "\\elite_zealot", "Elite Zealot" },
+	{ "\\hunter", "Hunter" },
+	{ "\\brute", "Brute" },
+	{ "\\brute_major", "Brute Major" },
+	{ "\\brute_captain", "Brute Captain" },
+	{ "\\brute_honor_guard", "Brute Honor Guard" },
+	{ "\\heretic_grunt", "Heretic Grunt" },
+	{ "\\heretic", "Heretic Elite" },
+	{ "\\heretic_major", "Heretic Major" },
+	{ "\\flood_infection", "Infection Forms" },
+	{ "\\flood_combat_human", "Flood Human" },
+	{ "\\floodcombat_elite", "Flood Elite" },
+	{ "\\floodcombat_elite_shielded", "Shielded Flood" },
+	{ "\\flood_carrier", "Flood Carrier" },
+	{ "\\flood_juggernaut", "Flood Juggernaut" },
+	{ "\\sentinel_aggressor", "Sentinel" },
+	{ "\\sentinel_aggressor_major", "Sentinel Major" },
+	{ "\\sentinel_enforcer", "Enforcer" },
+};
+
 long __cdecl hammer_blast_effect(long weapon_tag)
 {
 	return weapon_tag != NONE && weapon_tag == g_hammer_tag ? g_hammer_blast_effect : NONE;
@@ -471,7 +511,8 @@ bool __cdecl hammer_blast_is(long damage_tag)
 	return damage_tag != NONE && damage_tag == g_hammer_blast_damage;
 }
 
-long level_weapons_list(s_level_weapon *weapons, long capacity)
+/* the loaded tags of this group whose names end as those of NAMES do */
+static long level_tags_list(s_weapon_name const *wanted, long wanted_count, dword group, s_level_weapon *weapons, long capacity)
 {
 	long found = 0;
 	dword size = 0;
@@ -483,25 +524,35 @@ long level_weapons_list(s_level_weapon *weapons, long capacity)
 		port_tag_note("no names of tags in", cache_file_globals.header.name);
 		return 0;
 	}
-	for (long n = 0; n < sizeof(g_weapon_names) / sizeof(g_weapon_names[0]) && found < capacity; n++)
+	for (long n = 0; n < wanted_count && found < capacity; n++)
 	{
-		long const part = strlen(g_weapon_names[n].tag);
+		long const part = strlen(wanted[n].tag);
 		char const *name = names;
 		for (long i = 0; i < cache_file_globals.tags->instance_count && name < names + size; i++, name += strlen(name) + 1)
 		{
 			long const length = strlen(name);
-			if (length < part || strcmp(name + length - part, g_weapon_names[n].tag) || !tag_bytes(i, 'weap'))
+			if (length < part || strcmp(name + length - part, wanted[n].tag) || !tag_bytes(i, group))
 				continue;
 			weapons[found].tag = g_tag_instances[i].datum_index;
-			if (!strcmp(g_weapon_names[n].tag, "\\gravity_hammer"))
+			if (!strcmp(wanted[n].tag, "\\gravity_hammer"))
 			{
 				if (g_hammer_tag == NONE)
 					break;
 				weapons[found].tag = g_hammer_tag;
 			}
-			weapons[found++].name = g_weapon_names[n].name;
+			weapons[found++].name = wanted[n].name;
 			break;
 		}
 	}
 	return found;
+}
+
+long level_weapons_list(s_level_weapon *weapons, long capacity)
+{
+	return level_tags_list(g_weapon_names, sizeof(g_weapon_names) / sizeof(g_weapon_names[0]), 'weap', weapons, capacity);
+}
+
+long level_enemies_list(s_level_weapon *enemies, long capacity)
+{
+	return level_tags_list(g_enemy_names, sizeof(g_enemy_names) / sizeof(g_enemy_names[0]), 'char', enemies, capacity);
 }
